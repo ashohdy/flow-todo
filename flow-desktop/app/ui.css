@@ -1,0 +1,20 @@
+/* Shared look for the pin, its cards and quick add (dark, like the board's dark theme). */
+:root{
+  --text:#ECEDF7;--muted:#9195B4;--faint:#5E6283;
+  --accent:#8B7BFF;--accent-2:#38BDF8;--high:#FF5D7D;--med:#FFB340;--low:#34D399;
+  --card:rgba(22,24,38,.96);--card-b:rgba(255,255,255,.18);
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+html,body{background:transparent;overflow:hidden;font:13px/1.35 var(--font);color:var(--text);user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--card-b);border-radius:16px;padding:14px 16px;
+  box-shadow:0 8px 24px rgba(0,0,0,.55)}
+.btn{font-size:12.5px;font-weight:600;padding:7px 12px;border-radius:9px;background:rgba(255,255,255,.12);transition:opacity .15s}
+.btn:hover{opacity:.85}.btn:active{opacity:.7}
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff}
+.btn.plain{background:transparent;color:var(--muted);padding:7px 8px}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Flow</title>
+<link rel="stylesheet" href="ui.css">
+<style>
+  body{padding:14px}
+  #card{opacity:0;transform:translateY(4px);transition:opacity .14s,transform .14s}
+  #card.in{opacity:1;transform:none}
+  .head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+  .head b{font-size:15px;font-weight:600}
+  .head span{color:var(--muted);font-size:12.5px}
+  .head .count{margin-left:auto;font-weight:600}
+  .head .count.overdue{color:var(--high)}
+  .row{display:flex;align-items:center;gap:10px;padding:4px 0}
+  .row .name{flex:1;min-width:0;font-size:13.5px}
+  .row .when{color:var(--muted);font-size:12px;flex:none}
+  .row .when.overdue{color:var(--high)}
+  .row.pending{opacity:.6}
+  .row.pending .dot{width:18px;text-align:center;color:var(--accent)}
+  .row.pending .when{color:var(--faint);font-size:11.5px}
+  .check{width:18px;height:18px;border-radius:50%;border:1.8px solid var(--faint);flex:none;position:relative}
+  .check svg{position:absolute;inset:-1.8px;opacity:0;transition:opacity .12s}
+  .check:hover{border-color:var(--low)}.check:hover svg{opacity:1}
+  .check.p1{border-color:var(--high)}.check.p2{border-color:var(--med)}.check.p3{border-color:var(--accent-2)}
+  .row.ticked .name{text-decoration:line-through;color:var(--muted)}
+  .row.ticked .check{border-color:var(--low)}.row.ticked .check svg{opacity:1}
+  .muted{color:var(--muted)}
+  .more{color:var(--muted);font-size:12px;margin:4px 0 0 28px}
+  .kicker{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600}
+  .kicker i{width:8px;height:8px;border-radius:50%;background:linear-gradient(135deg,#FFC04D,#FF7A45)}
+  .title{font-size:16px;font-weight:600;margin-top:8px;word-wrap:break-word}
+  .big{font-size:17px;font-weight:600;margin-top:6px}
+  .sub{color:var(--muted);margin-top:4px;word-wrap:break-word}
+  .toast{font-weight:600;padding:10px 14px}
+</style>
+</head>
+<body>
+<div id="card" class="card"></div>
+<script src="card.js"></script>
+</body>
+</html>

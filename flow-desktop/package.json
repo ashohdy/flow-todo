@@ -1,0 +1,63 @@
+{
+  "name": "flow-desktop",
+  "productName": "Flow",
+  "version": "1.0.0",
+  "description": "Flow: a kanban to-do board with a floating pin",
+  "author": "Flow",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "board": "node tools/build-board.mjs",
+    "icon": "electron tools/make-icon.js",
+    "start": "npm run board && electron .",
+    "test": "node test/parse.test.mjs && node --test test/store.test.mjs",
+    "e2e": "node test/e2e.mjs",
+    "dist": "npm run board && npm test && node tools/dist.mjs"
+  },
+  "build": {
+    "appId": "com.flow.desktop",
+    "productName": "Flow",
+    "copyright": "Flow",
+    "files": [
+      "src/**",
+      "app/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Flow",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Flow-Setup-${version}.exe"
+    },
+    "asarUnpack": [
+      "app/icon.ico"
+    ]
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.65.2"
+  }
+}

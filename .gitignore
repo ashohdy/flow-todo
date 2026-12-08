@@ -1,0 +1,17 @@
+# Personal data: never publish
+Flow/tasks.json
+Flow/tasks.json.bak
+Flow/tasks.json.tmp
+Flow/pin.json
+Flow/pending-ops.json
+Flow/backups/
+
+# Early design mockups (kept local)
+todo.html
+mockup.html
+flowdesign/
+
+# Build output
+flow-desktop/node_modules/
+flow-desktop/dist/
+flow-desktop/test/shots/
