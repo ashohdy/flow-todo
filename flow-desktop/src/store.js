@@ -191,27 +191,64 @@ class Store {
   }
 
   /**
-   * Reminders now due. `marks` ({fired, snoozed}, kept in config.json) is updated in place.
+   * Every alarm that goes off in (from, to]: a card's due time and the chosen minutes before it
+   * (`alerts`), a card's own exact alarm times (`alarms`), and routine alarms (`db.routines`).
+   * kind: 'due' | 'before' | 'alarm' | 'routine'. Sorted by time; at equal times cards come first.
+   */
+  alarmEvents(from, to) {
+    if (!this.view) return [];
+    const pend = this.pendingDone(), out = [];
+    const ms = s => { const t = new Date(s).getTime(); return Number.isFinite(t) ? t : NaN; };
+    for (const t of this.view.tasks || []) {
+      if (t.done || t.archived || pend.has(String(t.id))) continue;
+      const base = { id: String(t.id), title: String(t.title || ''), due: t.due || '', time: t.time || '' };
+      if (t.due && t.time) {
+        const dueAt = ms(`${t.due}T${t.time}`);
+        const alerts = Array.isArray(t.alerts) ? t.alerts : [0];
+        for (const m of new Set(alerts.map(Number).filter(n => n >= 0))) {
+          const at = dueAt - m * 60000;
+          // The at-time key matches 1.0's reminder key, so nothing fires twice after updating.
+          if (at > from && at <= to) out.push({ ...base, key: m ? `${t.id}|${t.due}|${t.time}|${m}` : `${t.id}|${t.due}|${t.time}`, kind: m ? 'before' : 'due', mins: m, at });
+        }
+      }
+      for (const a of Array.isArray(t.alarms) ? t.alarms : []) {
+        const at = ms(a && a.at);
+        if (at > from && at <= to) out.push({ ...base, key: `${t.id}|alarm|${a.at}`, kind: 'alarm', at });
+      }
+    }
+    const routines = Array.isArray(this.view.routines) ? this.view.routines : [];
+    if (routines.length) {
+      const d = new Date(from); d.setHours(0, 0, 0, 0);
+      for (; d.getTime() <= to; d.setDate(d.getDate() + 1)) {
+        const day = isoDay(d);
+        for (const r of routines) {
+          if (!r || !r.on || !/^\d\d:\d\d$/.test(r.time || '') || !(r.days || []).includes(d.getDay())) continue;
+          const at = ms(`${day}T${r.time}`);
+          if (at > from && at <= to) out.push({ key: `routine|${r.id}|${day}|${r.time}`, kind: 'routine', id: String(r.id), title: String(r.label || 'Alarm'), due: day, time: r.time, at });
+        }
+      }
+    }
+    return out.sort((a, b) => a.at - b.at || (a.kind === 'routine') - (b.kind === 'routine'));
+  }
+  /**
+   * Alarms going off now. `marks` ({fired, snoozed}, kept in config.json) is updated in place.
    * Missed by more than an hour (Flow wasn't running): marked but not shown; the red badge says it's overdue.
    */
-  dueReminders(marks) {
-    if (!this.view) return [];
-    const now = this.now(), td = this.today(), pend = this.pendingDone(), out = [];
-    for (const t of this.view.tasks || []) {
-      if (t.done || t.archived || !t.due || !t.time || t.due > td || pend.has(String(t.id))) continue;
-      const key = `${t.id}|${t.due}|${t.time}`;
-      if (marks.fired[key]) continue;
-      const snooze = marks.snoozed[key];
+  dueAlarms(marks) {
+    const now = this.now(), out = [];
+    for (const e of this.alarmEvents(now - 36 * 3600000, now)) {
+      if (marks.fired[e.key]) continue;
+      const snooze = marks.snoozed[e.key];
       if (snooze && now < snooze) continue;
-      const at = new Date(`${t.due}T${t.time}`).getTime();
-      if (!(at <= now)) continue;
-      marks.fired[key] = now;
-      delete marks.snoozed[key];
-      if (!snooze && now - at > 60 * 60000) continue;
-      out.push({ key, id: String(t.id), due: t.due, time: t.time, title: String(t.title || '') });
+      marks.fired[e.key] = now;
+      delete marks.snoozed[e.key];
+      if (!snooze && now - e.at > 60 * 60000) continue;
+      out.push(e);
     }
     return out;
   }
+  /** What's coming up in the next `span` ms, soonest first (for the Alarms dialog). */
+  upcomingAlarms(span) { const now = this.now(); return this.alarmEvents(now, now + span); }
   /** True once a day, just after the wrap-up time (not if Flow started 3h+ later). Updates marks.wrapDay. */
   wrapUpDue(marks) {
     const td = this.today();

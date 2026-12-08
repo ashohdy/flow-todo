@@ -79,8 +79,7 @@ try {
 
   await step('peek card lists today and ticks a card done', async () => {
     const card = await pageFor('card.html');
-    const now = new Date();
-    await main(({}, text) => global.flowTest.store.addOp({ op: 'add', text }), `Send the report today ${pad(now.getHours() + 2 > 23 ? 23 : now.getHours() + 2)}:00`);
+    await main(({}, text) => global.flowTest.store.addOp({ op: 'add', text }), 'Send the report today');
     await board.waitForFunction(() => [...document.querySelectorAll('.card')].some(c => c.textContent.includes('Send the report')), null, { timeout: 8000 });
     await new Promise(r => setTimeout(r, 600));
     await main(() => global.flowTest.showCard('peek'));
@@ -96,7 +95,7 @@ try {
 
   await step('a reminder pops on the pin and Done completes the card', async () => {
     const card = await pageFor('card.html');
-    const at = new Date(Date.now() - 60000);
+    const at = new Date();   // this minute: already due, and never yesterday
     await main(({}, text) => global.flowTest.store.addOp({ op: 'add', text }), `Call Sara today ${pad(at.getHours())}:${pad(at.getMinutes())}`);
     await card.waitForFunction(() => document.querySelector('.title')?.textContent === 'Call Sara', null, { timeout: 10000 });
     assert.equal(await main(() => global.flowTest.cardMode), 'reminder');
@@ -130,6 +129,49 @@ try {
     await grab('screen-pin-tucked.png');
   });
 
+  const localNow = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const waitFor = async (check, what) => { for (let i = 0; i < 80; i++) { if (check()) return; await new Promise(r => setTimeout(r, 150)); } assert.fail(what); };
+
+  await step('card reminders: remind-before toggle and a custom alarm that rings', async () => {
+    const card = await pageFor('card.html');
+    await board.click('.card:has-text("Lunch with Omar")');
+    await board.waitForSelector('#panel [data-alert="15"]');
+    await board.click('#panel [data-alert="15"]');
+    await waitFor(() => tasksJson().tasks.find(x => x.title === 'Lunch with Omar')?.alerts?.includes(15), 'alert saved');
+    await board.fill('#panel [data-f="alarmnew"]', localNow());
+    await board.click('#panel [data-pact="addalarm"]');
+    await waitFor(() => tasksJson().tasks.find(x => x.title === 'Lunch with Omar')?.alarms?.length === 1, 'alarm saved');
+    await board.waitForSelector('.card:has-text("Lunch with Omar") .bellp');
+    await board.screenshot({ path: path.join(shots, 'card-reminders.png') });
+    await card.waitForFunction(() => document.querySelector('.title')?.textContent === 'Lunch with Omar', null, { timeout: 10000 });
+    assert.match(await card.textContent('.kicker'), /^Alarm · /);
+    await card.screenshot({ path: path.join(shots, 'alarm.png') });
+    await card.getByRole('button', { name: 'Snooze 10 min' }).click();
+    await waitFor(() => true, '');
+    assert.equal(tasksJson().tasks.find(x => x.title === 'Lunch with Omar').done, false, 'snooze leaves the card open');
+    await board.keyboard.press('Escape');
+  });
+
+  await step('routine alarms: added in the Alarms dialog, listed and ringing', async () => {
+    const card = await pageFor('card.html');
+    await board.click('#alarmsBtn');
+    await board.click('[data-radd]');
+    await waitFor(() => tasksJson().routines?.length === 1, 'routine saved');
+    await board.waitForSelector('.soon li:has-text("Daily stand-up")', { timeout: 8000 });
+    // Make it ring now: today's day on, time = this minute.
+    const day = new Date().getDay();
+    if (!(await board.getAttribute(`[data-rday="${day}"]`, 'aria-pressed') === 'true')) await board.click(`[data-rday="${day}"]`);
+    await board.fill('.routine [data-rf="label"]', 'Stand-up');
+    await board.press('.routine [data-rf="label"]', 'Tab');
+    await board.fill('.routine [data-rf="time"]', localNow().slice(11));
+    await board.dispatchEvent('.routine [data-rf="time"]', 'change');
+    await board.screenshot({ path: path.join(shots, 'alarms.png') });
+    await card.waitForFunction(() => document.querySelector('.title')?.textContent === 'Stand-up', null, { timeout: 10000 });
+    assert.ok(await card.getByRole('button', { name: 'Dismiss' }).isVisible());
+    await card.getByRole('button', { name: 'Dismiss' }).click();
+    await board.keyboard.press('Escape');
+  });
+
   await step('settings show the data folder and shortcut', async () => {
     await board.click('#settingsBtn');
     await board.waitForSelector('[data-backup="move"]');
@@ -153,8 +195,10 @@ try {
 } catch (e) {
   console.log('FAILED\n', e.message);
   if (errors.length) console.log('board console errors:', errors);
+  try { console.log('alarms state:', await main(() => { const s = global.flowTest.store, now = Date.now(); return { mode: global.flowTest.cardMode, events: s.alarmEvents(now - 3600000, now).map(e => e.key), routines: s.view && s.view.routines, now: new Date().toString() }; })); } catch {}
   try { console.log(fs.readFileSync(path.join(data, 'flow.log'), 'utf8')); } catch {}
   process.exitCode = 1;
 } finally {
-  await app.evaluate(({ app }) => { app.exit(0); }).catch(() => {});
+  await Promise.race([app.evaluate(({ app }) => { app.exit(0); }), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
+  process.exit(process.exitCode || 0);   // don't wait on Playwright's pipe after Electron has gone
 }

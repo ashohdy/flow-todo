@@ -128,18 +128,86 @@ test('reminders fire once, can be snoozed, and old misses stay quiet', () => {
     mk({ id: 'soon', title: 'Later', due: '2026-12-08', time: '19:00' }),
   ])));
   const marks = { fired: {}, snoozed: {} };
-  assert.deepEqual(s.dueReminders(marks).map(r => r.title), ['Call Sara']);
-  assert.deepEqual(s.dueReminders(marks), [], 'fires once');
+  assert.deepEqual(s.dueAlarms(marks).map(r => r.title), ['Call Sara']);
+  assert.deepEqual(s.dueAlarms(marks), [], 'fires once');
   assert.ok(marks.fired['old|2026-12-08|09:00'], 'missed one is marked so it never pops up');
   // snooze 10 minutes
   const key = 'now|2026-12-08|17:55';
   delete marks.fired[key]; marks.snoozed[key] = NOW + 10 * 60000;
-  assert.deepEqual(s.dueReminders(marks), []);
+  assert.deepEqual(s.dueAlarms(marks), []);
   NOW += 11 * 60000;
-  assert.deepEqual(s.dueReminders(marks).map(r => r.title), ['Call Sara']);
+  assert.deepEqual(s.dueAlarms(marks).map(r => r.title), ['Call Sara']);
   NOW -= 11 * 60000;
   pruneMarks(marks, NOW + 4 * 86400000);
   assert.deepEqual(marks.fired, {});
+});
+
+test('alarms: minutes before the due time, only the chosen ones', () => {
+  const s = new Store(tmp(), { now, token: 'tok' });
+  s.handle('PUT', '/api/state', q(`base=${s.rev}`), H, JSON.stringify(db([
+    mk({ id: 'm', title: 'Meeting', due: '2026-12-08', time: '18:15', alerts: [0, 15, 60] }),
+    mk({ id: 'quiet', title: 'No at-time alert', due: '2026-12-08', time: '17:59', alerts: [] }),
+    mk({ id: 'tmr', title: 'Tomorrow call', due: '2026-12-09', time: '17:30', alerts: [1440] }),
+  ])));
+  const marks = { fired: {}, snoozed: {} };
+  // 18:00: "15 min before 18:15" is due; the 1-hour one (17:15) is 45 min late but within the hour
+  const got = s.dueAlarms(marks);
+  assert.deepEqual(got.map(r => [r.title, r.kind, r.mins]).sort(), [['Meeting', 'before', 15], ['Meeting', 'before', 60], ['Tomorrow call', 'before', 1440]].sort());
+  assert.equal(got.find(r => r.mins === 15).time, '18:15');
+  NOW += 15 * 60000;
+  assert.deepEqual(s.dueAlarms(marks).map(r => [r.title, r.kind]), [['Meeting', 'due']]);
+  NOW -= 15 * 60000;
+});
+
+test('alarms: custom times fire even without a due date, never for finished cards', () => {
+  const s = new Store(tmp(), { now, token: 'tok' });
+  s.handle('PUT', '/api/state', q(`base=${s.rev}`), H, JSON.stringify(db([
+    mk({ id: 'a', title: 'Renew passport', alarms: [{ id: 'x', at: '2026-12-08T17:58' }, { id: 'y', at: '2026-12-10T09:00' }] }),
+    mk({ id: 'b', title: 'Finished', done: true, alarms: [{ id: 'z', at: '2026-12-08T17:59' }] }),
+  ])));
+  const marks = { fired: {}, snoozed: {} };
+  const got = s.dueAlarms(marks);
+  assert.deepEqual(got.map(r => [r.title, r.kind, r.at]), [['Renew passport', 'alarm', new Date(2026, 11, 8, 17, 58).getTime()]]);
+  assert.deepEqual(s.dueAlarms(marks), []);
+});
+
+test('alarms: routines go off on their days only, and can be switched off', () => {
+  const s = new Store(tmp(), { now, token: 'tok' });
+  // Tuesday 8 Dec 2026 is day 2
+  s.handle('PUT', '/api/state', q(`base=${s.rev}`), H, JSON.stringify(db([], { routines: [
+    { id: 'su', label: 'Stand-up', time: '17:50', days: [0, 1, 2, 3, 4], on: true },
+    { id: 'fri', label: 'Weekly review', time: '17:50', days: [5], on: true },
+    { id: 'off', label: 'Switched off', time: '17:50', days: [2], on: false },
+  ] })));
+  const marks = { fired: {}, snoozed: {} };
+  assert.deepEqual(s.dueAlarms(marks).map(r => [r.title, r.kind]), [['Stand-up', 'routine']]);
+  assert.deepEqual(s.dueAlarms(marks), []);
+  // next day, same time: fires again
+  NOW += 86400000;
+  assert.deepEqual(s.dueAlarms(marks).map(r => r.title), ['Stand-up']);
+  NOW -= 86400000;
+});
+
+test('alarms: a routine moved to a later time still goes off today', () => {
+  const s = new Store(tmp(), { now, token: 'tok' });   // 18:00
+  const put = time => s.handle('PUT', '/api/state', q(`base=${s.rev}`), H, JSON.stringify(db([], { routines: [{ id: 'su', label: 'Stand-up', time, days: [2], on: true }] })));
+  put('09:30');
+  const marks = { fired: {}, snoozed: {} };
+  assert.deepEqual(s.dueAlarms(marks), []);              // missed this morning: marked, not shown
+  put('17:55');
+  assert.deepEqual(s.dueAlarms(marks).map(r => r.title), ['Stand-up']);
+});
+
+test('upcoming alarms for the next days, soonest first', () => {
+  const s = new Store(tmp(), { now, token: 'tok' });
+  s.handle('PUT', '/api/state', q(`base=${s.rev}`), H, JSON.stringify(db([
+    mk({ id: 'm', title: 'Meeting', due: '2026-12-09', time: '10:00', alerts: [0, 60] }),
+    mk({ id: 'a', title: 'Passport', alarms: [{ id: 'x', at: '2026-12-08T20:00' }] }),
+    mk({ id: 'far', title: 'Far away', due: '2026-12-30', time: '10:00', alerts: [0] }),
+  ], { routines: [{ id: 'su', label: 'Stand-up', time: '09:00', days: [3], on: true }] })));
+  const up = s.upcomingAlarms(7 * 86400000);
+  assert.deepEqual(up.map(e => e.title), ['Passport', 'Meeting', 'Stand-up', 'Meeting']);
+  assert.deepEqual(up.map(e => e.mins ?? null), [null, 60, null, 0]);
 });
 
 test('wrap-up shows once a day after its time, not when started hours late', () => {

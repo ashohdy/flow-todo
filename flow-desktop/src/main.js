@@ -2,12 +2,13 @@
 // Flow desktop: the board window, the floating pin with its cards, quick add, the tray icon,
 // reminders, wrap-up and daily backups, in one program. The board page is the same Flow.html as
 // before; it reaches its data through flow://app/api/..., answered here by the Store.
-const { app, BrowserWindow, protocol, net, Tray, Menu, globalShortcut, ipcMain, screen, shell, dialog, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, protocol, net, Tray, Menu, globalShortcut, ipcMain, screen, shell, dialog, nativeImage, Notification, safeStorage } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { Store, pruneMarks } = require('./store');
+const { Team } = require('./team');
 
 const APP_ID = 'com.flow.desktop';
 const APP_DIR = path.join(__dirname, '..', 'app');
@@ -44,7 +45,7 @@ function log(msg) {
   } catch {}
 }
 
-let store, board, pin, card, qa, tray;
+let store, team, board, pin, card, qa, tray;
 let quitting = false, shortcut = '';
 const TOKEN = crypto.randomBytes(24).toString('hex');
 const startHidden = process.argv.includes('--hidden');
@@ -62,6 +63,48 @@ function openStore() {
   store.log = log;
   store.onChange(() => { updatePin(); if (cardMode === 'peek') showCard('peek'); });
 }
+
+// ---------------------------------------------------------------- team (team.js; the server is a Supabase project)
+// The login session is kept encrypted with Windows' data protection (safeStorage), in userData.
+const SESSION = path.join(app.getPath('userData'), 'team-session.json');
+const sessionStorage = {
+  read() {
+    try {
+      const o = JSON.parse(fs.readFileSync(SESSION, 'utf8'));
+      return safeStorage.isEncryptionAvailable() ? JSON.parse(safeStorage.decryptString(Buffer.from(o.v, 'base64'))) : {};
+    } catch { return {}; }
+  },
+  write(all) {
+    if (!safeStorage.isEncryptionAvailable()) { log('team: Windows encryption unavailable, the sign-in is kept for this run only'); return; }
+    try { fs.writeFileSync(SESSION, JSON.stringify({ v: safeStorage.encryptString(JSON.stringify(all)).toString('base64') })); } catch (e) { log(`team session: ${e.message}`); }
+  },
+  getItem(k) { return this.read()[k] ?? null; },
+  setItem(k, v) { const a = this.read(); a[k] = v; this.write(a); },
+  removeItem(k) { const a = this.read(); delete a[k]; this.write(a); },
+};
+function openTeam() {
+  let connect;
+  if (process.env.FLOW_FAKE_TEAM) { const { fakeBackend } = require('./team-fake'); connect = () => fakeBackend(process.env.FLOW_FAKE_TEAM); }
+  else { const { supabaseBackend } = require('./team-supabase'); connect = server => supabaseBackend(server, sessionStorage); }
+  team = new Team({
+    store, connect, log,
+    load: () => cfg.team || null,
+    save: t => { if (t) cfg.team = t; else delete cfg.team; saveCfg(true); },
+  });
+  team.start();
+}
+const TEAM_ROUTES = {
+  'POST /api/team/create': b => team.create(b),
+  'POST /api/team/join': b => team.join(b),
+  'POST /api/team/signin': b => team.signInAgain(b),
+  'POST /api/team/leave': () => team.leave(),
+  'POST /api/team/assign': b => team.assign(b),
+  'POST /api/team/update': b => team.update(b),
+  'POST /api/team/delete': b => team.remove(String(b.id || '')),
+  'POST /api/team/remove-member': b => team.removeMember(String(b.userId || '')),
+  'POST /api/team/new-code': () => team.newCode(),
+  'POST /api/team/sync': async () => { await team.sync(); return team.status(); },
+};
 
 // ---------------------------------------------------------------- flow:// (the board's files and API)
 function registerProtocol() {
@@ -89,6 +132,14 @@ async function api(req, url) {
   if (r) return json(r.status, r.body);
   const route = `${req.method} ${url.pathname}`;
   if (route === 'POST /api/open-backups') { fs.mkdirSync(store.backupDir, { recursive: true }); shell.openPath(store.backupDir); return json(200, {}); }
+  if (route === 'GET /api/alarms') {
+    return json(200, store.upcomingAlarms(7 * 86400000).slice(0, 30).map(e => ({ kind: e.kind, id: e.id, title: e.title, at: e.at, mins: e.mins })));
+  }
+  if (route === 'GET /api/team') return json(200, await team.status());
+  if (TEAM_ROUTES[route]) {
+    let b = {}; try { b = JSON.parse(body || '{}') || {}; } catch {}
+    try { return json(200, await TEAM_ROUTES[route](b)); } catch (e) { return json(400, { error: e.message }); }
+  }
   if (route === 'POST /api/open-folder') { shell.openPath(store.dir); return json(200, {}); }
   if (route === 'POST /api/data-folder') return json(200, await chooseDataFolder());
   return json(404, { error: 'not found' });
@@ -244,7 +295,7 @@ function cardData(mode, extra) {
       tasks: today.slice(0, 4).map(t => ({ id: t.id, title: t.title, prio: t.prio, overdue: t.overdue, meta: t.overdue ? t.due.slice(5).replace('-', '/') : fmtTime(t.time) })),
     };
   }
-  if (mode === 'reminder') { const r = reminders[0]; return { title: r.title, time: fmtTime(r.time), more: reminders.length - 1 }; }
+  if (mode === 'reminder') { const r = reminders[0]; return { title: r.title, kicker: alarmKicker(r), routine: r.kind === 'routine', more: reminders.length - 1 }; }
   if (mode === 'wrap') {
     const today = store.todayTasks();
     return { day: now.toLocaleDateString('en-GB', { weekday: 'long' }), done: store.doneTodayCount(), left: today.length,
@@ -280,12 +331,23 @@ function showToast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { if (cardMode === 'toast') hideCard(); }, 2200);
 }
+// What the alarm is, for the top line of its card: "Reminder · 17:00", "Due in 15 min · 17:00"…
+function alarmKicker(r) {
+  const t = fmtTime(r.time);
+  if (r.kind === 'before') return r.mins >= 1440 ? `Due tomorrow · ${t}` : r.mins >= 60 ? `Due in ${r.mins / 60} hour${r.mins > 60 ? 's' : ''} · ${t}` : `Due in ${r.mins} min · ${t}`;
+  if (r.kind === 'alarm') {
+    const d = new Date(r.at), hm = fmtTime(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+    return `Alarm · ${hm}`;
+  }
+  if (r.kind === 'routine') return `Alarm · ${t}`;
+  return `Reminder · ${t}`;
+}
 function showNextReminder() {
   if (!reminders.length || cardMode === 'reminder' || cardMode === 'wrap') return;
   if (!cfg.pinOn) {   // no pin: a Windows notification instead
     const r = reminders.shift();
-    const n = new Notification({ title: `Reminder · ${fmtTime(r.time)}`, body: r.title, icon: ICON });
-    n.on('click', () => { store.addOp({ op: 'show', id: r.id }); showBoard(); });
+    const n = new Notification({ title: alarmKicker(r), body: r.title, icon: ICON });
+    n.on('click', () => { if (r.kind !== 'routine') store.addOp({ op: 'show', id: r.id }); showBoard(); });
     n.show();
     return showNextReminder();
   }
@@ -298,9 +360,9 @@ function showNextReminder() {
 function closeReminder(how) {
   const r = reminders.shift();
   if (r) {
-    if (how === 'done') store.addOp({ op: 'complete', id: r.id, due: r.due });
+    if (how === 'done') { if (r.kind !== 'routine') store.addOp({ op: 'complete', id: r.id }); }
     else if (how === 'snooze') { delete cfg.marks.fired[r.key]; cfg.marks.snoozed[r.key] = Date.now() + 10 * 60000; saveCfg(); }
-    else if (how === 'show') { store.addOp({ op: 'show', id: r.id }); showBoard(); }
+    else if (how === 'show') { if (r.kind !== 'routine') store.addOp({ op: 'show', id: r.id }); showBoard(); }
   }
   cardMode = '';
   hideCard();
@@ -472,7 +534,7 @@ function tick() {
   try {
     store.expireWaiters();
     store.checkFile();
-    for (const r of store.dueReminders(cfg.marks)) if (!reminders.some(x => x.key === r.key)) reminders.push(r);
+    for (const r of store.dueAlarms(cfg.marks)) if (!reminders.some(x => x.key === r.key)) reminders.push(r);
     if (store.wrapUpDue(cfg.marks) && cardMode !== 'reminder') {
       if (cfg.pinOn) { if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0; } showPin(); showCard('wrap'); }
       else new Notification({ title: 'Flow wrap-up', body: `${store.doneTodayCount()} done today, ${store.todayTasks().length} left. Open Flow to move them to tomorrow.` }).show();
@@ -486,6 +548,7 @@ function tick() {
 // ---------------------------------------------------------------- start
 app.whenReady().then(() => {
   openStore();
+  openTeam();
   registerProtocol();
   wire();
   createPin();
@@ -498,7 +561,7 @@ app.whenReady().then(() => {
   setInterval(tick, 1000);
   setInterval(watchCursor, 50);
   log(`started ${app.getVersion()}, data in ${store.dir}`);
-  global.flowTest = { store, cfg, showCard, openQuickAdd, hideCard, reminders, tick, get cardMode() { return cardMode; }, windows: () => ({ board, pin, card, qa }) };
+  global.flowTest = { store, team, cfg, showCard, openQuickAdd, hideCard, reminders, tick, get cardMode() { return cardMode; }, windows: () => ({ board, pin, card, qa }) };
 });
 app.on('second-instance', () => showBoard());
 app.on('before-quit', () => { quitting = true; saveCfg(true); });

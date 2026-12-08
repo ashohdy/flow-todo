@@ -4,7 +4,7 @@ Flow (the kanban board with the floating pin) as an installable Windows program.
 
 ## Install on a PC
 
-Run `dist/Flow-Setup-1.0.0.exe`. The installer isn't code-signed, so the first time Windows SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
+Run `dist/Flow-Setup-1.1.0.exe`. The installer isn't code-signed, so the first time Windows SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
 
 Your cards are kept in `%APPDATA%\Flow\`. You can change the folder in Flow under Settings → Your cards → Change folder.
 
@@ -15,8 +15,9 @@ Needs Node.js 20 or newer.
 ```powershell
 npm install
 npm start          # build the board and run Flow from source
-npm test           # quick-add parser and data tests
+npm test           # parser, data, team sync and team server rules (in-memory Postgres)
 npm run e2e        # drives the real program; screenshots go to test/shots/
+npm run e2e:team   # two copies of Flow, leader and member, on a fake team server
 npm run dist       # build dist/Flow-Setup-<version>.exe
 ```
 
@@ -27,6 +28,9 @@ npm run dist       # build dist/Flow-Setup-<version>.exe
 | `app/pin.*`, `app/card.*`, `app/quickadd.*`, `app/ui.css` | The pin, the card beside it, and the quick-add box |
 | `src/main.js` | The program: windows, tray, shortcut, reminders, the `flow://` address the board talks to |
 | `src/store.js` | The data: `tasks.json`, the pin's action queue, today's list, reminders, backups. Plain Node, tested in `test/store.test.mjs`. |
+| `src/team.js` | Team sync: compares the member's team cards with the server and sends column changes as status. Tested in `test/team.test.mjs`. |
+| `src/team-supabase.js`, `src/team-fake.js` | The team server: Supabase, or a JSON-file stand-in for tests (`FLOW_FAKE_TEAM=path`) |
+| `../supabase/schema.sql` | The server's tables and row-level security, tested in `test/schema.test.mjs` |
 | `tools/make-icon.js` | Draws `build/icon.ico` and `app/icon.ico` (`npm run icon`) |
 
 To release a new version, raise `version` in `package.json` and run `npm run dist`.

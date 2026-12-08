@@ -1,0 +1,162 @@
+// Team sync logic, with two Flow installs (leader and member) sharing the fake team server.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const { Team, encodeCode, decodeCode, statusOf, needsApply, statusChanges } = require('../src/team.js');
+const { fakeBackend } = require('../src/team-fake.js');
+const { Store } = require('../src/store.js');
+
+const dirs = [];
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-team-')); dirs.push(d); return d; };
+const teams = [];
+after(() => { for (const t of teams) t.stop(); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); });
+
+const COLS = [{ id: 'todo', name: 'To Do' }, { id: 'doing', name: 'In Progress' }, { id: 'review', name: 'Review' }, { id: 'done', name: 'Done', done: true }];
+
+test('team codes round-trip and reject junk', () => {
+  const c = encodeCode({ url: 'https://abc.supabase.co', key: 'sb_publishable_x', code: 'A1B2C3D4E5F6' });
+  assert.match(c, /^FLOW-[\w-]+$/);
+  assert.deepEqual(decodeCode(`  ${c}\n`), { url: 'https://abc.supabase.co', key: 'sb_publishable_x', code: 'A1B2C3D4E5F6' });
+  assert.throws(() => decodeCode('hello'), /starts with FLOW-/);
+  assert.throws(() => decodeCode(c.slice(0, 20)), /incomplete/);
+  assert.throws(() => decodeCode('FLOW-' + Buffer.from(JSON.stringify({ u: 'http://x', k: 'k', c: 'c' })).toString('base64url')), /incomplete/);
+});
+
+test('a card’s column means a status', () => {
+  assert.equal(statusOf({ col: 'todo' }, COLS), 'todo');
+  assert.equal(statusOf({ col: 'doing' }, COLS), 'doing');
+  assert.equal(statusOf({ col: 'review' }, COLS), 'doing');
+  assert.equal(statusOf({ col: 'done' }, COLS), 'done');
+  assert.equal(statusOf({ col: 'todo', done: true }, COLS), 'done');
+  assert.equal(statusOf({ col: 'gone' }, COLS), 'todo');
+});
+
+test('board vs server comparison', () => {
+  const server = [{ id: 's1', title: 'Report', notes: '', due: '2026-12-11', time: '10:00', prio: 1, status: 'todo', created_by: 'L' }];
+  const names = { L: 'Mona' };
+  const card = { id: 'x', col: 'todo', title: 'Report', notes: '', due: '2026-12-11', time: '10:00', prio: 1, team: { id: 's1', team: 'T', by: 'Mona' } };
+  const view = t => ({ columns: COLS, tasks: [t] });
+  assert.equal(needsApply(view(card), 'T', server, names), false);
+  assert.equal(needsApply(view({ ...card, title: 'Old' }), 'T', server, names), true, 'leader renamed it');
+  assert.equal(needsApply({ columns: COLS, tasks: [] }, 'T', server, names), true, 'new card');
+  assert.equal(needsApply(view(card), 'T', [], names), true, 'card removed');
+  assert.equal(needsApply(view({ ...card, team: { ...card.team, team: 'other' } }), 'T', server, names), true);
+  assert.deepEqual(statusChanges(view(card), 'T', server), []);
+  assert.deepEqual(statusChanges(view({ ...card, col: 'review' }), 'T', server), [{ id: 's1', status: 'doing' }]);
+  assert.deepEqual(statusChanges(view({ ...card, col: 'done', done: true }), 'T', server), [{ id: 's1', status: 'done' }]);
+});
+
+// One Flow install: a store with a board-like apply step, and a Team on a shared fake server.
+function install(serverFile) {
+  const store = new Store(tmp(), { token: 't' });
+  store.view = { columns: COLS, tasks: [], projects: [] };
+  let saved = null;
+  const team = new Team({ store, connect: () => fakeBackend(serverFile), load: () => saved, save: c => { saved = c; } });
+  teams.push(team);
+  // What the board does with {op:'team'}: add, update and remove the team's cards.
+  const applyBoard = () => {
+    for (const o of store.ops.filter(x => x.op === 'team')) {
+      const keep = new Set(o.tasks.map(t => t.id));
+      store.view.tasks = store.view.tasks.filter(t => !(t.team && t.team.team === o.team.id && !keep.has(t.team.id)));
+      for (const r of o.tasks) {
+        let t = store.view.tasks.find(x => x.team && x.team.id === r.id);
+        if (!t) store.view.tasks.push(t = { id: 'local-' + r.id, col: r.status === 'done' ? 'done' : 'todo', done: r.status === 'done' });
+        Object.assign(t, { title: r.title, notes: r.notes, due: r.due, time: r.time, prio: r.prio, team: { id: r.id, team: o.team.id, by: r.by } });
+      }
+    }
+    store.ops = store.ops.filter(x => x.op !== 'team');
+  };
+  return { store, team, applyBoard, cfg: () => saved };
+}
+
+test('leader assigns, member gets it, moves it, leader sees the status', async () => {
+  const server = path.join(tmp(), 'server.json');
+  const L = install(server), M = install(server);
+  const ls = await L.team.create({ url: 'https://x.supabase.co', key: 'k', teamName: 'Ops', name: 'Mona', email: 'mona@example.com', password: 'secret123' });
+  assert.equal(ls.role, 'leader');
+  const code = ls.code;
+  assert.match(code, /^FLOW-/);
+  await assert.rejects(M.team.join({ code, name: 'Omar', email: 'omar@example.com', password: 'short' }), /at least 8/);
+  const ms = await M.team.join({ code, name: 'Omar', email: 'omar@example.com', password: 'secret123' });
+  assert.equal(ms.role, 'member'); assert.equal(ms.teamName, 'Ops'); assert.equal(ms.code, undefined, 'members don’t get the code');
+
+  await L.team.sync();
+  const omar = (await L.team.status()).members.find(m => m.name === 'Omar');
+  await L.team.assign({ title: 'Prepare report', due: '2026-12-11', time: '10:00', prio: 1, assignee: omar.id });
+  await assert.rejects(L.team.assign({ title: 'x', assignee: 'nobody' }), /Pick who/);
+  await assert.rejects(M.team.assign({ title: 'x', assignee: omar.id }), /Only the team leader/);
+
+  await M.team.sync();
+  const op = M.store.ops.find(o => o.op === 'team');
+  assert.equal(op.tasks.length, 1);
+  assert.deepEqual({ ...op.tasks[0], id: undefined }, { id: undefined, status: 'todo', title: 'Prepare report', notes: '', due: '2026-12-11', time: '10:00', prio: 1, by: 'Mona' });
+  M.applyBoard();
+  await M.team.sync();
+  assert.equal(M.store.ops.length, 0, 'in step: nothing more to apply');
+
+  // Omar moves it to Review, then Done.
+  M.store.view.tasks[0].col = 'review';
+  await M.team.sync();
+  await L.team.sync();
+  assert.equal((await L.team.status()).tasks[0].status, 'doing');
+  Object.assign(M.store.view.tasks[0], { col: 'done', done: true });
+  await M.team.sync(); await L.team.sync();
+  assert.equal((await L.team.status()).tasks[0].status, 'done');
+
+  // The leader renames it: Omar's card follows. Then deletes it: it leaves Omar's board.
+  const id = (await L.team.status()).tasks[0].id;
+  await L.team.update({ id, title: 'Prepare the report', due: '2026-12-11', time: '10:00', prio: 2 });
+  await M.team.sync(); M.applyBoard();
+  assert.equal(M.store.view.tasks[0].title, 'Prepare the report');
+  assert.equal(M.store.view.tasks[0].prio, 2);
+  assert.equal(M.store.view.tasks[0].col, 'done', 'Omar’s column is kept');
+  await L.team.remove(id);
+  await M.team.sync(); M.applyBoard();
+  assert.equal(M.store.view.tasks.length, 0);
+});
+
+test('offline status changes are sent once the server is back', async () => {
+  const server = path.join(tmp(), 'server.json');
+  const L = install(server), M = install(server);
+  const { code } = await L.team.create({ url: 'https://x.supabase.co', key: 'k', teamName: 'Ops', name: 'Mona', email: 'm@example.com', password: 'secret123' });
+  await M.team.join({ code, name: 'Omar', email: 'o@example.com', password: 'secret123' });
+  await L.team.sync();
+  await L.team.assign({ title: 'Call supplier', assignee: M.cfg().userId });
+  await M.team.sync(); M.applyBoard();
+  const real = M.team.backend.setStatus;
+  M.team.backend.setStatus = async () => { throw new Error('fetch failed'); };
+  Object.assign(M.store.view.tasks[0], { col: 'done', done: true });
+  await M.team.sync();
+  const st = await M.team.status();
+  assert.equal(st.online, false); assert.match(st.error, /Can’t reach the team server/);
+  M.team.backend.setStatus = real;
+  await M.team.sync();
+  await L.team.sync();
+  assert.equal((await L.team.status()).tasks[0].status, 'done');
+  assert.equal((await M.team.status()).online, true);
+});
+
+test('removed by the leader: the team cards leave the board and Flow leaves the team', async () => {
+  const server = path.join(tmp(), 'server.json');
+  const L = install(server), M = install(server);
+  const { code } = await L.team.create({ url: 'https://x.supabase.co', key: 'k', teamName: 'Ops', name: 'Mona', email: 'm@example.com', password: 'secret123' });
+  await M.team.join({ code, name: 'Omar', email: 'o@example.com', password: 'secret123' });
+  await L.team.sync();
+  await L.team.assign({ title: 'Call supplier', assignee: M.cfg().userId });
+  await M.team.sync(); M.applyBoard();
+  await assert.rejects(L.team.leave(), /can’t leave/);
+  await L.team.removeMember(M.cfg().userId);
+  await M.team.sync();
+  M.applyBoard();
+  assert.equal(M.store.view.tasks.length, 0);
+  assert.equal(M.cfg(), null);
+  assert.equal((await M.team.status()).joined, false);
+  // An old code no longer works after the leader makes a new one.
+  await L.team.newCode();
+  await assert.rejects(M.team.join({ code, name: 'Omar', email: 'o@example.com', password: 'secret123' }), /isn't valid/);
+  await assert.rejects(M.team.join({ code, name: 'Omar', email: 'o@example.com', password: 'wrongpass1' }), /don’t match/);
+});

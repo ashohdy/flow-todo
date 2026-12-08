@@ -1,7 +1,7 @@
 {
   "name": "flow-desktop",
   "productName": "Flow",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Flow: a kanban to-do board with a floating pin",
   "author": "Flow",
   "license": "UNLICENSED",
@@ -11,9 +11,10 @@
     "board": "node tools/build-board.mjs",
     "icon": "electron tools/make-icon.js",
     "start": "npm run board && electron .",
-    "test": "node test/parse.test.mjs && node --test test/store.test.mjs",
+    "test": "node test/parse.test.mjs && node --test test/store.test.mjs test/team.test.mjs test/schema.test.mjs",
     "e2e": "node test/e2e.mjs",
-    "dist": "npm run board && npm test && node tools/dist.mjs"
+    "dist": "npm run board && npm test && node tools/dist.mjs",
+    "e2e:team": "node test/e2e-team.mjs"
   },
   "build": {
     "appId": "com.flow.desktop",
@@ -56,8 +57,12 @@
     ]
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "playwright-core": "^1.65.2"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0"
   }
 }

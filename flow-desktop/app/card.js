@@ -43,10 +43,12 @@ function peek(d) {
 function reminder(d) {
   card.style.width = '300px';
   return [
-    el('div', { class: 'kicker', style: 'color:var(--med)' }, el('i'), document.createTextNode(`Reminder · ${d.time}`)),
+    el('div', { class: 'kicker', style: 'color:var(--med)' }, el('i'), document.createTextNode(d.kicker)),
     el('div', { class: 'title', dir: 'auto', text: d.title }),
     d.more ? el('div', { class: 'muted', style: 'margin-top:4px;font-size:12px', text: `+ ${d.more} more` }) : null,
-    el('div', { class: 'btns' }, button('Done', 'primary', 'done'), button('Snooze 10 min', '', 'snooze'), button('Open', 'plain', 'show')),
+    d.routine
+      ? el('div', { class: 'btns' }, button('Dismiss', 'primary', 'done'), button('Snooze 10 min', '', 'snooze'))
+      : el('div', { class: 'btns' }, button('Done', 'primary', 'done'), button('Snooze 10 min', '', 'snooze'), button('Open', 'plain', 'show')),
   ].filter(Boolean);
 }
 function wrap(d) {

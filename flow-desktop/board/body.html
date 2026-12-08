@@ -18,6 +18,7 @@
         <svg class="ring" viewBox="0 0 34 34" aria-hidden="true"><circle class="track" cx="17" cy="17" r="14"/><circle class="bar" id="ringBar" cx="17" cy="17" r="14"/></svg>
         <div><b id="statNum">0/0</b><small>done today</small></div>
       </div>
+      <button type="button" class="icon-btn" id="alarmsBtn" aria-label="Alarms" title="Alarms"></button>
       <button type="button" class="icon-btn" id="keysBtn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"></button>
       <button type="button" class="icon-btn" id="settingsBtn" aria-label="Settings" title="Settings"></button>
       <button type="button" class="icon-btn" id="themeBtn" aria-label="Switch light or dark theme" title="Light / dark"></button>
@@ -53,6 +54,9 @@
 <input type="file" id="importFile" accept=".json,application/json" hidden>
 
 <dialog id="settingsDlg" aria-labelledby="settingsH"><div class="dlg"><h2 id="settingsH">Settings <button type="button" class="col-tool x" data-close aria-label="Close" id="settingsX"></button></h2><div id="settingsBody"></div></div></dialog>
+<dialog id="alarmsDlg" aria-labelledby="alarmsH"><div class="dlg"><h2 id="alarmsH">Alarms <button type="button" class="col-tool x" data-close aria-label="Close" id="alarmsX"></button></h2><div id="alarmsBody"></div></div></dialog>
+<dialog id="teamDlg" aria-labelledby="teamH"><div class="dlg"><h2 id="teamH">Team <button type="button" class="col-tool x" data-close aria-label="Close" id="teamX"></button></h2><div id="teamBody"></div></div></dialog>
+<dialog id="tcardDlg" aria-labelledby="tcardH"><form class="dlg" id="tcardForm" autocomplete="off"><h2 id="tcardH">Team card <button type="button" class="col-tool x" data-close aria-label="Close" id="tcardX"></button></h2><div id="tcardBody"></div></form></dialog>
 <dialog id="keysDlg" aria-labelledby="keysH"><div class="dlg"><h2 id="keysH">Keyboard shortcuts <button type="button" class="col-tool x" data-close aria-label="Close" id="keysX"></button></h2>
   <div class="keys">
     <kbd>N</kbd><span>New card</span>
@@ -95,6 +99,8 @@ const KEY = 'flow.v1';
 const COLORS = ['#8b7bff', '#38bdf8', '#34d399', '#ffb340', '#ff5d9e', '#f97316', '#a3e635', '#e879f9'];
 const DOW_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const PRIO_NAME = ['None', 'High', 'Medium', 'Low'];
+// Reminder offsets a card can have, in minutes before its due time.
+const ALERTS = [[0, 'At due time'], [5, '5 min before'], [15, '15 min before'], [60, '1 hour before'], [1440, '1 day before']];
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
@@ -126,15 +132,17 @@ const ICON = {
   chevL: sv('<path d="M15 6l-6 6 6 6"/>'),
   chevR: sv('<path d="M9 6l6 6-6 6"/>'),
   link: sv('<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>'),
+  team: sv('<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14c2.4.2 4 1.8 4.5 4.5"/>'),
   keys: sv('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>'),
   restore: sv('<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>'),
   moonWrap: sv('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'),
+  bell: sv('<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
   folder: sv('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
 };
 
 /* =================== state =================== */
 const ui = {
-  view: ['board', 'week', 'focus', 'stats', 'archive'].includes(lsGet('flow.view')) ? lsGet('flow.view') : 'board',
+  view: ['board', 'week', 'focus', 'stats', 'archive', 'team'].includes(lsGet('flow.view')) ? lsGet('flow.view') : 'board',
   project: lsGet('flow.project') || 'all',      // 'all', 'none' or a project id
   filter: 'all', query: '', selId: null, openId: null, skip: new Set(), freshId: null,
   qaPrio: 2, weekOffset: 0, qadd: null, estNotified: new Set(),
@@ -173,6 +181,10 @@ function normalize(s) {
     t.subtasks.forEach(x => { x.id ||= uid(); x.title = String(x.title ?? ''); x.done = !!x.done; });
     t.estimate = Math.max(0, +t.estimate || 0); t.spent = Math.max(0, +t.spent || 0);
     t.archived = !!t.archived; t.archivedAt ??= null; t.createdAt ??= Date.now();
+    t.alerts = Array.isArray(t.alerts) ? [...new Set(t.alerts.map(Number).filter(m => ALERTS.some(a => a[0] === m)))] : [0];
+    t.alarms = Array.isArray(t.alarms) ? t.alarms.filter(a => a && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(a.at)).map(a => ({ id: String(a.id || uid()), at: a.at })) : [];
+    if (t.team && typeof t.team === 'object' && t.team.id) t.team = { id: String(t.team.id), team: String(t.team.team || ''), by: String(t.team.by || '') }; else delete t.team;
+    if (t.team) t.repeat = '';   // a team card is one card on the server: it can't repeat
     if (!s.columns.some(c => c.id === t.col)) t.col = t.done ? dc.id : fc.id;
     // `done` mirrors the Done column so Flow Pin (which reads `done`) keeps working.
     t.done = t.col === dc.id;
@@ -182,6 +194,9 @@ function normalize(s) {
   s.timer = s.timer && s.tasks.some(t => t.id === s.timer.id) && +s.timer.start ? { id: s.timer.id, start: +s.timer.start } : null;
   s.focusLog = Array.isArray(s.focusLog) ? s.focusLog.filter(f => f && +f.ms > 0).slice(-3000) : [];
   s.opSeq = Number(s.opSeq) || 0;
+  s.routines = (Array.isArray(s.routines) ? s.routines : []).filter(r => r && typeof r === 'object').map(r => ({
+    id: String(r.id || uid()), label: String(r.label ?? 'Alarm'), time: /^\d\d:\d\d$/.test(r.time) ? r.time : '09:00',
+    days: Array.isArray(r.days) ? [...new Set(r.days.map(Number).filter(d => d >= 0 && d <= 6))] : [], on: r.on !== false }));
   if (!s.settings.boardIntro) { s.settings.boardIntro = true; if (!s.tasks.length) seed(s); }
   return s;
 }
@@ -190,7 +205,7 @@ function seed(s) {
   if (!s.projects.length) s.projects.push({ id: uid(), name: 'Work', color: COLORS[0] }, { id: uid(), name: 'Home', color: COLORS[2] });
   const work = s.projects[0].id, cols = s.columns, first = cols.find(c => !c.done), second = cols.find(c => !c.done && c !== first) || first, dc = cols.find(c => c.done);
   const td = todayIso();
-  const mk = (o) => ({ id: uid(), title: '', notes: '', project: null, col: first.id, due: '', time: '', prio: 0, repeat: '', subtasks: [], estimate: 0, spent: 0, done: false, doneAt: null, archived: false, archivedAt: null, createdAt: Date.now(), ...o });
+  const mk = (o) => ({ id: uid(), title: '', notes: '', project: null, col: first.id, due: '', time: '', prio: 0, repeat: '', subtasks: [], alerts: [0], alarms: [], estimate: 0, spent: 0, done: false, doneAt: null, archived: false, archivedAt: null, createdAt: Date.now(), ...o });
   s.tasks.push(
     mk({ title: 'Drag me to In Progress', prio: 2, due: td, notes: 'Grab the card anywhere and drop it in another column. Drop it in Done to finish it.\n\nEach column’s ••• menu lets you rename it, change its colour, set a card limit or move it.' }),
     mk({ title: 'Type “Call Sara tomorrow 5pm #work !1” in the box above', prio: 3, project: work, notes: 'Dates, times, #projects, !1 !2 !3 for priority and “every week” fill themselves in. Arabic works too: بكرة الساعة ٥' }),
@@ -299,10 +314,46 @@ function applyOps(ops) {
         const n = rollover();
         if (n) msgs.push(`Moved ${plural(n, 'card')} to tomorrow`);
       } else if (o.op === 'show' && task(o.id)) show = o.id;
+      else if (o.op === 'team' && o.team && Array.isArray(o.tasks)) { const m = applyTeam(o); if (m) msgs.push(m); }
     }
-    return msgs.length > 1 ? `${msgs.length} updates from the pin` : msgs[0];
-  }, { toast: m => m });
+    return msgs.length > 1 ? `${msgs.length} updates` : msgs[0];
+  }, { toast: m => m, undoable: !ops.some(o => o.op === 'team') });   // team cards come back from the server anyway
   if (show) openTask(show);
+}
+
+// The member's assigned cards, as the team server has them (sent by the desktop app): add, update, remove.
+// Where a card sits on this board is the member's own; the app sends column changes back as its status.
+function applyTeam(o) {
+  const teamId = String(o.team.id), mine = t => t.team && t.team.team === teamId;
+  const keep = new Set(o.tasks.map(r => String(r.id)));
+  const gone = db.tasks.filter(t => mine(t) && !keep.has(t.team.id));
+  if (gone.length) { const ids = new Set(gone.map(t => t.id)); db.tasks = db.tasks.filter(t => !ids.has(t.id)); if (db.timer && ids.has(db.timer.id)) db.timer = null; }
+  let pj = db.projects.find(p => p.team === teamId);
+  if (!pj && o.tasks.length) { pj = { id: uid(), name: String(o.team.name || 'Team'), color: COLORS[db.projects.length % COLORS.length], team: teamId }; db.projects.push(pj); }
+  if (pj && o.team.name && pj.name !== o.team.name) pj.name = String(o.team.name);
+  const added = [];
+  for (const r of o.tasks) {
+    let t = db.tasks.find(x => x.team && x.team.id === String(r.id));
+    if (!t) {
+      const work = db.columns.filter(c => !c.done);
+      const c = r.status === 'done' ? doneCol() : r.status === 'doing' ? (work[1] || work[0]) : work[0];
+      t = { id: uid(), title: '', notes: '', project: pj.id, col: c.id, due: '', time: '', prio: 0, repeat: '', subtasks: [], alerts: [0], alarms: [],
+        estimate: 0, spent: 0, done: !!c.done, doneAt: c.done ? Date.now() : null, archived: false, archivedAt: null, createdAt: Date.now() };
+      db.tasks.unshift(t); added.push(t);
+    }
+    Object.assign(t, { title: String(r.title || 'Untitled'), notes: String(r.notes || ''), due: r.due || '', time: r.due ? r.time || '' : '', prio: [0, 1, 2, 3].includes(+r.prio) ? +r.prio : 0, repeat: '' });
+    t.team = { id: String(r.id), team: teamId, by: String(r.by || '') };
+  }
+  if (o.left) { db.projects = db.projects.filter(p => p.team !== teamId || db.tasks.some(t => t.project === p.id)); return 'You left the team. Its cards were removed.'; }
+  if (added.length === 1) return `New card from ${added[0].team.by}: “${added[0].title}”`;
+  if (added.length > 1) return `${added.length} new cards from your team`;
+  return gone.length ? `${plural(gone.length, 'team card')} removed by your team leader` : null;
+}
+// Title, notes, date and priority of a team card belong to the leader.
+function teamLocked(t) {
+  if (!t || !t.team) return false;
+  toast(teamS && teamS.role === 'leader' ? 'This is a team card: change it in the Team view.' : `Only ${t.team.by || 'your team leader'} can change this card. You can move it and finish it.`);
+  return true;
 }
 
 /* =================== undo =================== */
@@ -372,6 +423,17 @@ function repeatLabel(r) {
   if (r === 'yearly') return 'Every year';
   return r;
 }
+// Local "YYYY-MM-DDTHH:MM" strings, the format of <input type=datetime-local> and task.alarms.
+const nowLocal = () => { const d = new Date(); return `${P.iso(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+const pad2 = n => String(n).padStart(2, '0');
+function nextHourLocal() { const d = new Date(); d.setHours(d.getHours() + 1, 0, 0, 0); return `${P.iso(d)}T${pad2(d.getHours())}:00`; }
+const alarmLabel = at => `${dayLabel(at.slice(0, 10), { short: true })} · ${fmtTime(at.slice(11))}`;
+function alarmSummary(t) {
+  const parts = t.time ? t.alerts.filter(m => m > 0).map(m => ALERTS.find(a => a[0] === m)[1]) : [];
+  const next = t.alarms.map(a => a.at).filter(a => a >= nowLocal()).sort()[0];
+  if (next) parts.push(`alarm ${alarmLabel(next)}`);
+  return 'Reminders: ' + (parts.join(', ') || 'none upcoming');
+}
 const dayLower = iso => { const l = dayLabel(iso); return /^(Today|Tomorrow|Yesterday)$/.test(l) ? l.toLowerCase() : l; };
 const fmtEst = m => m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}`;
 const fmtMin = ms => fmtEst(Math.floor(ms / 60000));
@@ -419,7 +481,7 @@ function createTask(r, raw, d) {
   const t = {
     id: uid(), title: r.title || raw, notes: '', project: p ? p.id : (d.project || null), col: d.col || firstCol().id,
     due: r.due || d.due || '', time: r.time || '', prio: r.prio || d.prio || 0, repeat: r.repeat || '',
-    subtasks: [], estimate: 0, spent: 0, done: false, doneAt: null, archived: false, archivedAt: null, createdAt: Date.now(),
+    subtasks: [], alerts: [0], alarms: [], estimate: 0, spent: 0, done: false, doneAt: null, archived: false, archivedAt: null, createdAt: Date.now(),
   };
   if (d.lane) applyLane(t, d.lane);
   if (col(t.col).done) { t.done = true; t.doneAt = Date.now(); }
@@ -443,6 +505,7 @@ function completeTask(t) {
   while (next && next < todayIso()) next = P.nextRepeat(t.repeat, next, opts);
   const copy = { ...JSON.parse(JSON.stringify(t)), id: uid(), col: firstCol().id, done: false, doneAt: null, due: next, spent: 0, archived: false, archivedAt: null, createdAt: Date.now() };
   copy.subtasks = copy.subtasks.map(s => ({ ...s, id: uid(), done: false }));
+  copy.alarms = [];   // exact alarm times belong to this occurrence
   db.tasks.splice(db.tasks.indexOf(t) + 1, 0, copy);
   return `Done · next one ${dayLabel(next) === 'Tomorrow' ? 'tomorrow' : 'on ' + dayLabel(next)}`;
 }
@@ -504,7 +567,7 @@ function renderToolbar() {
   const p = ui.project === 'all' ? null : ui.project === 'none' ? { name: 'No project', color: 'var(--faint)' } : proj(ui.project);
   $('#projBtn').innerHTML = `<span class="pdot" style="${p ? `--pj:${p.color};background:${p.color}` : 'background:linear-gradient(135deg,var(--accent),var(--accent-2))'}"></span><span>${esc(p ? p.name : 'All projects')}</span>${ICON.chevDown}`;
   const tab = (v, icon, label) => `<button type="button" data-view="${v}" aria-pressed="${ui.view === v}">${icon}${label}</button>`;
-  $('#tabs').innerHTML = tab('board', ICON.board, 'Board') + tab('week', ICON.cal, 'Week') + tab('focus', ICON.focus, 'Focus') + tab('stats', ICON.stats, 'Stats') + tab('archive', ICON.archive, 'Archive');
+  $('#tabs').innerHTML = tab('board', ICON.board, 'Board') + tab('week', ICON.cal, 'Week') + tab('focus', ICON.focus, 'Focus') + tab('stats', ICON.stats, 'Stats') + tab('archive', ICON.archive, 'Archive') + (isLeader() ? tab('team', ICON.team, 'Team') : '');
   const chip = (f, label) => `<button type="button" class="chip ${ui.filter === f ? 'active' : ''}" data-filter="${f}">${label}</button>`;
   const showFilters = ui.view === 'board' || ui.view === 'week';
   $('#filters').innerHTML = !showFilters ? '' :
@@ -528,9 +591,10 @@ function renderWrap() {
 
 function renderMain() {
   const saved = $$('[data-skey]', main).map(el => [el.dataset.skey, el.scrollTop, el.scrollLeft]);
-  const scrolls = ['focus', 'stats', 'archive'].includes(ui.view);
+  const scrolls = ['focus', 'stats', 'archive', 'team'].includes(ui.view);
   main.classList.toggle('scrolls', scrolls);
-  main.innerHTML = ui.view === 'week' ? weekHTML() : ui.view === 'focus' ? focusHTML() : ui.view === 'stats' ? statsHTML() : ui.view === 'archive' ? archiveHTML()
+  if (ui.view === 'team' && isLeader() && $('.team-view', main)) { renderTeamRows(); return; }
+  main.innerHTML = ui.view === 'team' && isLeader() ? teamHTML() : ui.view === 'week' ? weekHTML() : ui.view === 'focus' ? focusHTML() : ui.view === 'stats' ? statsHTML() : ui.view === 'archive' ? archiveHTML()
     : db.settings.lanes === 'none' ? boardHTML() : lanesHTML();
   for (const [k, top, left] of saved) { const el = main.querySelector(`[data-skey="${CSS.escape(k)}"]`); if (el) { el.scrollTop = top; el.scrollLeft = left; } }
   if (ui.qadd) {
@@ -604,16 +668,18 @@ function cardHTML(t) {
   const meta = [
     `<button type="button" class="pill prio ${t.prio ? '' : 'ghosty'}" data-act="prio" title="Priority: ${PRIO_NAME[t.prio]} (click to change)">${t.prio ? PRIO_NAME[t.prio] : 'Priority'}</button>`,
     `<button type="button" class="pill due ${dc} ${t.due ? '' : 'ghosty'}" data-act="due" title="${t.due ? 'Change date' : 'Add a date'}">${ICON.cal}${t.due ? esc(dayLabel(t.due, { short: true })) + (t.time ? ' · ' + fmtTime(t.time) : '') : 'Date'}</button>`,
-    p ? `<span class="pill proj" style="--pj:${p.color}">${esc(p.name)}</span>` : '',
+    t.team ? `<span class="pill from" title="Assigned by ${esc(t.team.by)}">${ICON.team}${esc(t.team.by || 'Team')}</span>` : '',
+    p && !t.team ? `<span class="pill proj" style="--pj:${p.color}">${esc(p.name)}</span>` : '',
     t.repeat ? `<span class="pill ico" title="${esc(repeatLabel(t.repeat))}">${ICON.rep}</span>` : '',
     t.notes.trim() ? `<span class="pill ico" title="Has notes">${ICON.note}</span>` : '',
+    !t.done && (t.alarms.length || (t.time && t.alerts.some(m => m > 0))) ? `<span class="pill ico bellp" title="${esc(alarmSummary(t))}">${ICON.bell}</span>` : '',
     n ? `<span class="pill subp" title="${sd} of ${n} subtasks done">${ICON.sub}${sd}/${n}<span class="mini"><b style="width:${(sd / n) * 100}%"></b></span></span>` : '',
     t.done && !running && !spent ? '' :
     (t.estimate || spent || running)
       ? `<button type="button" class="pill time ${running ? 'on' : ''} ${over ? 'over' : ''}" data-act="timer" title="${running ? 'Pause the focus timer' : 'Start the focus timer'}">${running ? ICON.pause : ICON.play}<span data-spent="${t.id}">${running ? fmtClock(spent) : fmtMin(spent)}</span>${t.estimate ? ' / ' + fmtEst(t.estimate) : ''}</button>`
       : `<button type="button" class="pill time ghosty" data-act="timer" title="Start the focus timer">${ICON.play}</button>`,
   ].filter(Boolean).sort((a, b) => a.includes('ghosty') - b.includes('ghosty')).join('');
-  return `<article class="card p${t.prio}${t.done ? ' is-done' : ''}${running ? ' timing' : ''}${ui.openId === t.id ? ' open' : ''}${ui.freshId === t.id ? ' enter' : ''}" data-kind="task" data-id="${t.id}" tabindex="0" aria-label="${esc(t.title)}">
+  return `<article class="card p${t.prio}${t.team ? ' teamc' : ''}${t.done ? ' is-done' : ''}${running ? ' timing' : ''}${ui.openId === t.id ? ' open' : ''}${ui.freshId === t.id ? ' enter' : ''}" data-kind="task" data-id="${t.id}" tabindex="0" aria-label="${esc(t.title)}">
     <button type="button" class="check" data-act="toggle" aria-label="${t.done ? 'Mark as not done' : 'Complete'}" title="${t.done ? 'Mark as not done' : 'Complete'}">${ICON.check}</button>
     <div class="body"><div class="title" dir="auto">${esc(t.title)}</div><div class="meta">${meta}</div></div>
     <button type="button" class="del" data-act="del" aria-label="Delete card" title="Delete">${ICON.trash}</button></article>`;
@@ -751,18 +817,25 @@ function renderPanel() {
   const ests = [0, 15, 30, 45, 60, 90, 120, 180, 240];
   if (!ests.includes(t.estimate)) ests.push(t.estimate);
   const links = linksIn(t.notes);
+  const lk = t.team ? ' disabled' : '', ro = t.team ? ' readonly' : '';
   panel.innerHTML = `<div class="p-scroll">
     <div class="p-top"><span class="pdot" style="--pj:${c.color};background:${c.color}"></span>${esc(c.name)}${t.archived ? ' · Archived' : ''}<span class="spacer"></span>
       <button type="button" class="col-tool" data-pact="close" aria-label="Close" title="Close (Esc)">${ICON.x}</button></div>
-    <textarea class="p-title" data-f="title" rows="1" dir="auto" aria-label="Title">${esc(t.title)}</textarea>
+    <textarea class="p-title" data-f="title" rows="1" dir="auto" aria-label="Title"${ro}>${esc(t.title)}</textarea>
+    ${t.team ? `<div class="p-team">${ICON.team}<span>From <b>${esc(t.team.by || 'your team leader')}</b>. ${teamS && teamS.role === 'leader' ? 'Edit it in the Team view.' : 'Move it between columns and finish it; your team leader sees its progress.'}</span></div>` : ''}
     <div class="p-grid">
       <label for="pf-col">Column</label><select class="field" id="pf-col" data-f="col">${db.columns.map(x => opt(x.id, x.name, t.col)).join('')}</select>
-      <label for="pf-proj">Project</label><select class="field" id="pf-proj" data-f="project">${opt('', 'No project', t.project || '')}${db.projects.map(p => opt(p.id, p.name, t.project || '')).join('')}<option value="__new">+ New project…</option></select>
-      <label for="pf-due">Due</label><div class="row2"><input type="date" class="field" id="pf-due" data-f="due" value="${t.due}"><input type="time" class="field" data-f="time" value="${t.time}" aria-label="Time" style="width:130px"${t.due ? '' : ' disabled title="Pick a date first"'}></div>
-      <span>Priority</span><div class="seg" role="group" aria-label="Priority">${[1, 2, 3, 0].map(p => `<button type="button" data-p="${p}" data-pprio="${p}" aria-pressed="${t.prio === p}">${PRIO_NAME[p]}</button>`).join('')}</div>
-      <label for="pf-rep">Repeat</label><select class="field" id="pf-rep" data-f="repeat">${reps.map(r => opt(r[0], r[1], t.repeat)).join('')}</select>
+      <label for="pf-proj">Project</label><select class="field" id="pf-proj" data-f="project"${lk}>${opt('', 'No project', t.project || '')}${db.projects.map(p => opt(p.id, p.name, t.project || '')).join('')}<option value="__new">+ New project…</option></select>
+      <label for="pf-due">Due</label><div class="row2"><input type="date" class="field" id="pf-due" data-f="due" value="${t.due}"${lk}><input type="time" class="field" data-f="time" value="${t.time}" aria-label="Time" style="width:130px"${t.due && !t.team ? '' : ' disabled'}${t.due ? '' : ' title="Pick a date first"'}></div>
+      <span>Priority</span><div class="seg" role="group" aria-label="Priority">${[1, 2, 3, 0].map(p => `<button type="button" data-p="${p}" data-pprio="${p}" aria-pressed="${t.prio === p}"${lk}>${PRIO_NAME[p]}</button>`).join('')}</div>
+      <label for="pf-rep">Repeat</label><select class="field" id="pf-rep" data-f="repeat"${lk}>${reps.map(r => opt(r[0], r[1], t.repeat)).join('')}</select>
       <label for="pf-est">Estimate</label><select class="field" id="pf-est" data-f="estimate">${ests.map(m => opt(m, m ? fmtEst(m) : 'No estimate', t.estimate)).join('')}</select>
     </div>
+    <div class="p-h">${ICON.bell}Reminders</div>
+    <div class="togs" role="group" aria-label="Remind me">${ALERTS.map(([m, label]) => `<button type="button" class="tog" data-alert="${m}" aria-pressed="${t.alerts.includes(m)}"${t.time ? '' : ' disabled'}>${label}</button>`).join('')}</div>
+    ${t.time ? '' : '<p class="p-hint">Give the card a due time to be reminded before it.</p>'}
+    <div class="alarms">${t.alarms.slice().sort((a, b) => a.at < b.at ? -1 : 1).map(a => `<span class="alarm-chip${a.at < nowLocal() ? ' past' : ''}">${ICON.bell}${esc(alarmLabel(a.at))}<button type="button" data-alarm-del="${a.id}" aria-label="Remove the alarm at ${esc(alarmLabel(a.at))}" title="Remove">${ICON.x}</button></span>`).join('')}</div>
+    <div class="row2"><input type="datetime-local" class="field" data-f="alarmnew" aria-label="New alarm date and time" value="${esc(nextHourLocal())}"><button type="button" class="btn" data-pact="addalarm">${ICON.plus}Add alarm</button></div>
     <div class="p-timer ${running ? 'on' : ''}"><div class="grow"><div class="big" data-spent="${t.id}">${fmtClock(spentMs(t))}</div>
       <small>${t.estimate ? `of ${fmtEst(t.estimate)} estimated` : 'Focus time on this card'}</small></div>
       ${t.spent && !running ? `<button type="button" class="btn plain" data-pact="resettime" title="Reset the time to zero">Reset</button>` : ''}
@@ -776,12 +849,12 @@ function renderPanel() {
       <button type="button" class="sdel" data-sact="del" aria-label="Delete subtask">${ICON.x}</button></div>`).join('')}</div>
     <input class="sadd" data-f="sadd" placeholder="+ Add a subtask and press Enter" aria-label="New subtask" dir="auto">
     <div class="p-h">${ICON.note}Notes</div>
-    <textarea class="notes" data-f="notes" placeholder="Notes, links, anything…" aria-label="Notes" dir="auto">${esc(t.notes)}</textarea>
+    <textarea class="notes" data-f="notes" placeholder="${t.team ? 'No notes' : 'Notes, links, anything…'}" aria-label="Notes" dir="auto"${ro}>${esc(t.notes)}</textarea>
     <div class="links" id="pLinks">${linksHTML(links)}</div>
   </div>
   <div class="p-foot"><small>Created ${esc(dayLower(isoOf(t.createdAt)))}${t.done && t.doneAt ? ` · finished ${esc(dayLower(isoOf(t.doneAt)))}` : ''}</small>
     <button type="button" class="btn" data-pact="archive">${t.archived ? ICON.restore + 'Restore' : ICON.archive + 'Archive'}</button>
-    <button type="button" class="btn danger" data-pact="delete">${ICON.trash}Delete</button></div>`;
+    ${t.team ? '' : `<button type="button" class="btn danger" data-pact="delete">${ICON.trash}Delete</button>`}</div>`;
   $('.p-scroll', panel).scrollTop = pscroll;
   if (fkey) {
     const el = fkey.startsWith('s:') ? panel.querySelector(`[data-sid="${CSS.escape(fkey.slice(2))}"]`) : panel.querySelector(`[data-f="${fkey}"]`);
@@ -819,7 +892,7 @@ function toggleDone(id, fromEl) {
   commit(() => completeTask(t), { toast: m => m });
 }
 function removeTask(id) {
-  const t = task(id); if (!t) return;
+  const t = task(id); if (!t || teamLocked(t)) return;
   const card = $(`.card[data-id="${CSS.escape(id)}"]`);
   const finish = () => commit(() => {
     if (db.timer && db.timer.id === id) db.timer = null;
@@ -829,7 +902,7 @@ function removeTask(id) {
   if (card && !reduceMotion) { card.classList.add('leaving'); setTimeout(finish, 180); } else finish();
 }
 function cyclePrio(id) {
-  const t = task(id); if (!t) return;
+  const t = task(id); if (!t || teamLocked(t)) return;
   const order = [1, 2, 3, 0];
   commit(() => { t.prio = order[(order.indexOf(t.prio) + 1) % 4]; });
 }
@@ -969,10 +1042,12 @@ $('#searchIcon').outerHTML = ICON.search;
 $('#calIcon').outerHTML = ICON.cal;
 $('#plusBadge').innerHTML = ICON.plus;
 $('#keysBtn').innerHTML = ICON.keys;
+$('#alarmsBtn').innerHTML = ICON.bell;
 $('#settingsBtn').innerHTML = ICON.gear;
 $('#themeBtn').innerHTML = ICON.sun + ICON.moon;
 $('#timerStop').innerHTML = ICON.pause;
-$('#settingsX').innerHTML = ICON.x; $('#keysX').innerHTML = ICON.x;
+$('#teamX').innerHTML = ICON.x; $('#tcardX').innerHTML = ICON.x;
+$('#settingsX').innerHTML = ICON.x; $('#keysX').innerHTML = ICON.x; $('#alarmsX').innerHTML = ICON.x;
 
 function applyThemeFromDb() {
   const th = db.settings.theme;
@@ -1087,13 +1162,13 @@ main.addEventListener('click', e => {
   if (act === 'del') return removeTask(id);
   if (act === 'prio') return cyclePrio(id);
   if (act === 'timer') return toggleTimer(id);
-  if (act === 'due') { const t = task(id); return pickDate(e.target.closest('.pill'), t.due, v => commit(() => { t.due = v; if (!v) t.time = ''; }, { toast: v ? `Due ${dayLower(v)}` : 'Date removed' })); }
+  if (act === 'due') { const t = task(id); if (teamLocked(t)) return; return pickDate(e.target.closest('.pill'), t.due, v => commit(() => { t.due = v; if (!v) t.time = ''; }, { toast: v ? `Due ${dayLower(v)}` : 'Date removed' })); }
   if (card.querySelector('[contenteditable="true"]')) return;
   if (ui.openId !== id) openTask(id);
 });
 main.addEventListener('dblclick', e => {
   const ti = e.target.closest('.card .title');
-  if (ti) { const t = task(ti.closest('.card').dataset.id); return inlineEdit(ti, v => commit(() => { t.title = v; })); }
+  if (ti) { const t = task(ti.closest('.card').dataset.id); if (teamLocked(t)) return; return inlineEdit(ti, v => commit(() => { t.title = v; })); }
   const h = e.target.closest('[data-colname]');
   if (h) { const c = col(h.dataset.colname); inlineEdit(h, v => commit(() => { c.name = v; })); }
 });
@@ -1174,6 +1249,10 @@ panel.addEventListener('click', e => {
   const t = pTask(); if (!t) return;
   const pp = e.target.closest('[data-pprio]');
   if (pp) return commit(() => { t.prio = +pp.dataset.pprio; });
+  const al = e.target.closest('[data-alert]');
+  if (al) { const m = +al.dataset.alert; return commit(() => { t.alerts = t.alerts.includes(m) ? t.alerts.filter(x => x !== m) : [...t.alerts, m].sort((a, b) => a - b); }); }
+  const ad = e.target.closest('[data-alarm-del]');
+  if (ad) return commit(() => { t.alarms = t.alarms.filter(a => a.id !== ad.dataset.alarmDel); }, { toast: 'Alarm removed' });
   const sa = e.target.closest('[data-sact]');
   if (sa) {
     const s = t.subtasks.find(x => x.id === sa.closest('.srow').dataset.id); if (!s) return;
@@ -1186,6 +1265,13 @@ panel.addEventListener('click', e => {
   const a = e.target.closest('[data-pact]')?.dataset.pact;
   if (a === 'close') closePanel();
   else if (a === 'timer') toggleTimer(t.id);
+  else if (a === 'addalarm') {
+    const v = panel.querySelector('[data-f="alarmnew"]')?.value || '';
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(v)) { toast('Pick a date and time for the alarm'); return; }
+    if (t.alarms.some(x => x.at === v)) { toast('That alarm is already set'); return; }
+    commit(() => { t.alarms.push({ id: uid(), at: v }); }, { toast: `Alarm set for ${alarmLabel(v)}` });
+    if (!PIN) askNotify();
+  }
   else if (a === 'resettime') commit(() => { t.spent = 0; db.focusLog = db.focusLog.filter(f => f.id !== t.id); }, { toast: 'Time reset' });
   else if (a === 'archive') { if (t.archived) commit(() => { t.archived = false; t.archivedAt = null; }, { toast: 'Restored' }); else commit(() => archiveTask(t), { toast: 'Archived' }); }
   else if (a === 'delete') removeTask(t.id);
@@ -1249,7 +1335,7 @@ document.addEventListener('keydown', e => {
     case 'Enter': e.preventDefault(); openTask(id); break;
     case ' ': e.preventDefault(); toggleDone(id); break;
     case 'Delete': case 'Backspace': { e.preventDefault(); const next = cards[i + 1] || cards[i - 1]; ui.selId = next?.dataset.id || null; removeTask(id); break; }
-    case '1': case '2': case '3': case '0': commit(() => { t.prio = +e.key; }); break;
+    case '1': case '2': case '3': case '0': if (!teamLocked(t)) commit(() => { t.prio = +e.key; }); break;
     case 't': case 'T': toggleTimer(id); break;
   }
 });
@@ -1513,11 +1599,292 @@ function desktopSettings() {
       <button type="button" class="btn" data-backup="export" title="Save a copy of all your cards to a file">Export…</button>
       <button type="button" class="btn" data-backup="import" title="Load cards from an exported file">Import…</button>
     </div>
-    <p class="hint">To use the same cards on another PC, choose a folder in OneDrive or Dropbox here, then choose the same folder on the other PC.</p>`;
+    <p class="hint">To use the same cards on another PC, choose a folder in OneDrive or Dropbox here, then choose the same folder on the other PC.</p>
+    <h3>Team</h3>
+    <p class="hint">${teamS && teamS.joined ? `<span class="sync-dot${teamS.online ? '' : ' off'}"></span>${esc(teamS.teamName)}, ${teamS.role === 'leader' ? 'you’re the leader' : 'you’re a member'}${teamS.error ? ` · ${esc(teamS.error)}` : ''}` : 'Get cards from your team leader on this board, or lead a team and assign cards.'}</p>
+    <div class="btn-row"><button type="button" class="btn" data-team="dlg">${ICON.team}${teamS && teamS.joined ? 'Team settings…' : 'Join or create a team…'}</button></div>`;
 }
 $('#settingsBtn').addEventListener('click', () => { renderSettings(); $('#settingsDlg').showModal(); });
 $('#keysBtn').addEventListener('click', () => $('#keysDlg').showModal());
-['#settingsDlg', '#keysDlg'].forEach(s => $(s).addEventListener('click', e => { if (e.target === e.currentTarget || e.target.closest('[data-close]')) e.currentTarget.close(); }));
+
+/* =================== team =================== */
+// The desktop app talks to the team server (src/team.js); this page shows it and sends the leader's actions.
+let teamS = null;   // GET /api/team, null in a browser
+const TEAM_GUIDE = 'https://github.com/ashohdy/flow-todo/blob/main/docs/TEAM-SETUP.md';
+const isLeader = () => !!(teamS && teamS.joined && teamS.role === 'leader');
+const tui = { mode: 'join', busy: false, err: '', copied: false, delArm: '' };
+async function teamCall(path, body) {
+  const r = await api(path, { method: 'POST', body: JSON.stringify(body || {}) });
+  if (r.status !== 200) throw new Error((r.body && r.body.error) || 'Something went wrong');
+  return r.body;
+}
+async function loadTeam() {
+  if (!PIN || !PIN.desktop || !sync.online) return;
+  try { const r = await api('/api/team'); if (r.status === 200) setTeam(r.body); } catch {}
+}
+function setTeam(st) {
+  const before = JSON.stringify(teamS);
+  teamS = st;
+  if (before === JSON.stringify(st)) return;
+  renderToolbar();
+  if (ui.view === 'team') renderMain();
+  if ($('#teamDlg').open && !tui.busy) renderTeamDlg();
+  if ($('#settingsDlg').open) renderSettings();
+}
+function openTeamDlg() { tui.err = ''; tui.copied = false; renderTeamDlg(); $('#teamDlg').showModal(); loadTeam(); }
+document.addEventListener('click', e => { if (e.target.closest('[data-team="dlg"]')) { $('#settingsDlg').close(); openTeamDlg(); } });
+
+function renderTeamDlg() {
+  const st = teamS || { joined: false };
+  const fld = (id, label, attrs = '') => `<label class="tf"><span>${label}</span><input class="field" id="${id}" ${attrs}></label>`;
+  const err = `<p class="t-err" role="alert">${esc(tui.err)}</p>`;
+  const go = label => `<div class="btn-row"><button type="submit" class="btn primary"${tui.busy ? ' disabled' : ''}>${tui.busy ? 'Please wait…' : label}</button></div>`;
+  let h;
+  if (!st.joined) {
+    h = `<p class="hint">${st.error ? esc(st.error) + ' ' : ''}Your team leader assigns cards and they appear on your board. Your own cards stay private on this PC.</p>
+      <div class="seg" role="group" aria-label="Join or create" style="margin:12px 0 14px"><button type="button" data-tmode="join" aria-pressed="${tui.mode === 'join'}">Join a team</button><button type="button" data-tmode="create" aria-pressed="${tui.mode === 'create'}">Create a team</button></div>
+      <form id="teamForm" autocomplete="off">` + (tui.mode === 'join'
+      ? `<label class="tf"><span>Team code</span><textarea class="field" id="tCode" rows="3" placeholder="FLOW-… (your team leader sends it)" spellcheck="false" required></textarea></label>`
+      : `<p class="hint">First set up the team server once (free, in your browser, about 5 minutes): <a href="${TEAM_GUIDE}" target="_blank" rel="noopener">step-by-step guide</a>.</p>
+        ${fld('tUrl', 'Project URL', 'placeholder="https://xxxx.supabase.co" required spellcheck="false"')}
+        ${fld('tKey', 'Public (anon) key', 'placeholder="From Project Settings → API" required spellcheck="false"')}
+        ${fld('tTeam', 'Team name', 'placeholder="e.g. Ops team" required maxlength="80" dir="auto"')}`) +
+      `${fld('tName', 'Your name', 'required maxlength="60" dir="auto" placeholder="As your team will see it"')}
+      ${fld('tEmail', 'Email', 'type="email" required autocomplete="username"')}
+      ${fld('tPass', 'Password', 'type="password" required minlength="8" autocomplete="current-password" placeholder="New here? Choose one, 8+ characters"')}
+      ${err}${go(tui.mode === 'join' ? 'Join team' : 'Create team')}</form>`;
+  } else {
+    const dot = `<span class="sync-dot${st.online ? '' : ' off'}"></span>`;
+    h = `<div class="t-head">${ICON.team}<div><b dir="auto">${esc(st.teamName)}</b><small>${st.role === 'leader' ? 'You’re the team leader' : 'You’re a member'} · ${esc(st.name)}</small></div></div>
+      <p class="hint">${dot}${st.error ? esc(st.error) : st.online ? 'Connected. Changes show up within seconds.' : 'Connecting…'}</p>`;
+    if (st.signedOut) {
+      h += `<form id="teamForm" autocomplete="off"><h3>Sign in again</h3>${fld('tEmail', 'Email', 'type="email" required autocomplete="username"')}${fld('tPass', 'Password', 'type="password" required autocomplete="current-password"')}${err}${go('Sign in')}</form>`;
+    } else if (st.role === 'leader') {
+      h += `<h3>Team code</h3><p class="hint">Send this to the people you want in the team. They paste it in Flow → Settings → Team → Join a team.</p>
+        <textarea class="field t-code" id="tCodeOut" rows="3" readonly spellcheck="false">${esc(st.code || 'Loading…')}</textarea>
+        <div class="btn-row"><button type="button" class="btn" data-tact="copy"${st.code ? '' : ' disabled'}>${tui.copied ? 'Copied' : 'Copy code'}</button><button type="button" class="btn plain" data-tact="newcode" title="The old code stops working. People already in the team stay.">New code</button>
+        <button type="button" class="btn primary" data-tact="view">${ICON.team}Open the Team view</button></div>`;
+    }
+    const ms = st.members || [];
+    h += `<h3>Members <span class="hint">${ms.length}</span></h3><ul class="mlist">${ms.map(m => `<li><span class="avatar">${esc((m.name || '?').slice(0, 1).toUpperCase())}</span><span dir="auto">${esc(m.name)}</span>${m.role === 'leader' ? '<small>leader</small>' : ''}${m.id === st.userId ? '<small>you</small>' : ''}
+        ${st.role === 'leader' && m.role !== 'leader' ? `<button type="button" class="btn plain danger" data-tact="kick" data-uid="${esc(m.id)}">${tui.delArm === m.id ? 'Click again to remove' : 'Remove'}</button>` : ''}</li>`).join('')}</ul>
+      ${err}${st.role === 'member' ? `<div class="btn-row"><button type="button" class="btn danger" data-tact="leave">${tui.delArm === 'leave' ? 'Click again to leave' : 'Leave team'}</button></div><p class="hint">Leaving removes the team’s cards from your board.</p>` : ''}`;
+  }
+  $('#teamBody').innerHTML = h;
+}
+$('#teamBody').addEventListener('click', async e => {
+  const m = e.target.closest('[data-tmode]');
+  if (m) { tui.mode = m.dataset.tmode; tui.err = ''; return renderTeamDlg(); }
+  const b = e.target.closest('[data-tact]'); if (!b) return;
+  const a = b.dataset.tact;
+  if (a === 'copy') { navigator.clipboard.writeText(teamS.code).then(() => { tui.copied = true; renderTeamDlg(); }); return; }
+  if (a === 'view') { $('#teamDlg').close(); ui.view = 'team'; lsSet('flow.view', 'team'); return render(); }
+  if ((a === 'kick' && tui.delArm !== b.dataset.uid) || (a === 'leave' && tui.delArm !== 'leave')) { tui.delArm = a === 'kick' ? b.dataset.uid : 'leave'; return renderTeamDlg(); }
+  tui.delArm = ''; tui.err = '';
+  try {
+    if (a === 'newcode') { setTeam(await teamCall('/api/team/new-code')); tui.copied = false; toast('New team code made. The old one no longer works.'); }
+    else if (a === 'kick') setTeam(await teamCall('/api/team/remove-member', { userId: b.dataset.uid }));
+    else if (a === 'leave') { setTeam(await teamCall('/api/team/leave')); }
+  } catch (err) { tui.err = err.message; }
+  renderTeamDlg();
+});
+$('#teamBody').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (tui.busy) return;
+  const v = id => ($('#' + id)?.value || '').trim();
+  const st = teamS || {};
+  let path, body;
+  if (st.joined) { path = '/api/team/signin'; body = { email: v('tEmail'), password: $('#tPass').value }; }
+  else if (tui.mode === 'join') { path = '/api/team/join'; body = { code: v('tCode'), name: v('tName'), email: v('tEmail'), password: $('#tPass').value }; }
+  else { path = '/api/team/create'; body = { url: v('tUrl'), key: v('tKey'), teamName: v('tTeam'), name: v('tName'), email: v('tEmail'), password: $('#tPass').value }; }
+  tui.busy = true; tui.err = '';
+  const keep = [...$('#teamBody').querySelectorAll('input, textarea')].map(x => [x.id, x.value]);
+  renderTeamDlg(); for (const [id, val] of keep) { const x = $('#' + id); if (x) x.value = val; }
+  try {
+    const r = await teamCall(path, body);
+    tui.busy = false; setTeam(r); renderTeamDlg();
+    toast(st.joined ? 'Signed in' : tui.mode === 'join' ? `You joined ${r.teamName}` : `Team “${r.teamName}” created. Send the team code to your team.`);
+  } catch (err) {
+    tui.busy = false; tui.err = err.message; renderTeamDlg();
+    for (const [id, val] of keep) { const x = $('#' + id); if (x && id !== 'tPass') x.value = val; }
+  }
+});
+
+/* ---- Team view (leader) ---- */
+const TSTAT = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done']];
+const memberName = id => (teamS.members.find(m => m.id === id) || {}).name || 'Someone';
+function teamHTML() {
+  return `<div class="team-view" data-skey="team">
+    <form class="assign" id="assignForm" autocomplete="off">
+      <span class="plus-badge" aria-hidden="true">${ICON.plus}</span>
+      <input id="assignText" placeholder="${esc(assignHint())}" aria-label="New team card" dir="auto" maxlength="500">
+      <select class="sel" id="assignWho" aria-label="Assign to">${memberOptions('')}</select>
+      <button class="add-btn" type="submit">Assign</button>
+      <div class="chips" id="assignChips" aria-live="polite"></div>
+    </form>
+    <div id="teamRows">${teamRowsHTML()}</div></div>`;
+}
+function assignHint() {
+  const m = teamS.members.find(x => x.role !== 'leader') || teamS.members[0] || { name: 'name' };
+  return `Assign a card… try “Prepare report friday 10am !1 @${m.name.split(' ')[0].toLowerCase()}”`;
+}
+function memberOptions(sel) {
+  return `<option value="">Who?</option>` + teamS.members.map(m => `<option value="${esc(m.id)}"${m.id === sel ? ' selected' : ''}>${esc(m.name)}${m.id === teamS.userId ? ' (me)' : ''}</option>`).join('');
+}
+function teamRowsHTML() {
+  const weekAgo = Date.now() - 7 * 864e5;
+  const st = teamS, td = todayIso();
+  if (st.members.length < 2) return `<div class="t-empty">${ICON.team}<b>Nobody else is in the team yet</b><span>Send them the team code from <button type="button" class="link" data-team="dlg">Team settings</button>.</span></div>`;
+  const tcard = t => { const over = t.status !== 'done' && t.due && t.due < td;
+    return `<button type="button" class="tcard p${t.prio}" data-tid="${esc(t.id)}" title="Edit"><span class="tt" dir="auto">${esc(t.title)}</span>${t.due ? `<small class="${over ? 'overdue' : ''}">${esc(dayLabel(t.due, { short: true }))}${t.time ? ' · ' + fmtTime(t.time) : ''}</small>` : ''}</button>`; };
+  const members = [...st.members].sort((a, b) => (a.role === 'leader') - (b.role === 'leader'));
+  return members.map(m => {
+    const mine = st.tasks.filter(t => t.assignee === m.id && (t.status !== 'done' || !t.doneAt || Date.parse(t.doneAt) > weekAgo));
+    const by = s => mine.filter(t => t.status === s);
+    const open = mine.filter(t => t.status !== 'done').length;
+    return `<section class="trow"><div class="trow-h"><span class="avatar">${esc(m.name.slice(0, 1).toUpperCase())}</span><b dir="auto">${esc(m.name)}</b>${m.id === st.userId ? '<small>you</small>' : ''}
+        <small>${open ? `${plural(open, 'open card')}` : 'Nothing open'}${by('done').length ? ` · ${by('done').length} done this week` : ''}</small>
+        <button type="button" class="btn plain" data-assign-to="${esc(m.id)}">${ICON.plus}Assign</button></div>
+      <div class="tcols">${TSTAT.map(([s, label]) => `<div class="tcol ${s}"><h4>${label} <span>${by(s).length || ''}</span></h4>${by(s).map(tcard).join('') || '<div class="tnone">—</div>'}</div>`).join('')}</div></section>`;
+  }).join('') + (st.error ? `<p class="hint"><span class="sync-dot off"></span>${esc(st.error)}</p>` : '');
+}
+function renderTeamRows() {
+  const rows = $('#teamRows'); if (!rows) return;
+  rows.innerHTML = teamRowsHTML();
+  const who = $('#assignWho'); if (who && who.options.length !== teamS.members.length + 1) { const v = who.value; who.innerHTML = memberOptions(v); $('#assignText').placeholder = assignHint(); }
+}
+// "@omar" in the text picks the member; the rest is read like quick add (dates, times, !1).
+function readAssign() {
+  const raw = $('#assignText').value;
+  let who = $('#assignWho').value, text = raw;
+  const at = raw.match(/(^|\s)@([^\s@]+)/);
+  if (at) {
+    const q = at[2].toLowerCase();
+    const m = teamS.members.find(x => x.name.toLowerCase() === q) || teamS.members.find(x => x.name.toLowerCase().split(/\s+/).some(w => w.startsWith(q)));
+    if (m) { who = m.id; text = raw.replace(at[0], ' '); }
+  }
+  const r = P.parse(text, { weekStart: db.settings.weekStart });
+  return { r, who, text };
+}
+main.addEventListener('input', e => {
+  if (e.target.id !== 'assignText') return;
+  const { r, who } = readAssign();
+  const chips = [];
+  if (who) chips.push(`${ICON.team}${esc(memberName(who))}`);
+  if (r.due) chips.push(`${ICON.cal}${esc(dayLabel(r.due, { short: true }))}${r.time ? ' · ' + fmtTime(r.time) : ''}`);
+  if (r.prio) chips.push(esc(PRIO_NAME[r.prio]));
+  $('#assignChips').innerHTML = e.target.value.trim() ? chips.map(c => `<span class="tok ctx">${c}</span>`).join('') : '';
+});
+main.addEventListener('submit', async e => {
+  if (e.target.id !== 'assignForm') return;
+  e.preventDefault();
+  const { r, who, text } = readAssign();
+  const title = (r.title || text).trim();
+  if (!title) return $('#assignText').focus();
+  if (!who) { toast('Pick who the card is for, or type @name'); $('#assignWho').focus(); return; }
+  try {
+    setTeam(await teamCall('/api/team/assign', { title, due: r.due || '', time: r.time || '', prio: r.prio || 0, assignee: who }));
+    $('#assignText').value = ''; $('#assignChips').innerHTML = '';
+    toast(`Assigned to ${memberName(who)}`);
+  } catch (err) { toast(err.message); }
+  $('#assignText').focus();
+});
+main.addEventListener('click', e => {
+  const a = e.target.closest('[data-assign-to]');
+  if (a) { $('#assignWho').value = a.dataset.assignTo; $('#assignText').focus(); $('#assignForm').scrollIntoView({ block: 'nearest' }); return; }
+  const c = e.target.closest('[data-tid]');
+  if (c) openTeamCard(c.dataset.tid);
+});
+function openTeamCard(id) {
+  const t = teamS.tasks.find(x => x.id === id); if (!t) return;
+  tui.delArm = '';
+  $('#tcardBody').innerHTML = `<input type="hidden" id="tcId" value="${esc(t.id)}">
+    <label class="tf"><span>Title</span><input class="field" id="tcTitle" value="${esc(t.title)}" required maxlength="500" dir="auto"></label>
+    <label class="tf"><span>Assigned to</span><select class="field" id="tcWho">${teamS.members.map(m => `<option value="${esc(m.id)}"${m.id === t.assignee ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+    <div class="tf"><span>Due</span><div class="row2"><input type="date" class="field" id="tcDue" value="${esc(t.due)}"><input type="time" class="field" id="tcTime" value="${esc(t.time)}" style="width:130px" aria-label="Time"></div></div>
+    <div class="tf"><span>Priority</span><div class="seg" role="group" aria-label="Priority" id="tcPrio">${[1, 2, 3, 0].map(p => `<button type="button" data-p="${p}" aria-pressed="${t.prio === p}">${PRIO_NAME[p]}</button>`).join('')}</div></div>
+    <label class="tf"><span>Notes</span><textarea class="field" id="tcNotes" rows="4" dir="auto">${esc(t.notes)}</textarea></label>
+    <p class="hint">Status: <b>${esc(TSTAT.find(s => s[0] === t.status)[1])}</b>. ${esc(memberName(t.assignee))} moves it on their board.</p>
+    <div class="btn-row" style="margin-top:14px"><button type="button" class="btn danger" id="tcDel">${ICON.trash}Delete</button><span class="spacer"></span><button type="submit" class="btn primary">Save</button></div>`;
+  $('#tcardDlg').showModal();
+}
+$('#tcardBody').addEventListener('click', async e => {
+  const p = e.target.closest('#tcPrio [data-p]');
+  if (p) { $$('#tcPrio [data-p]').forEach(b => b.setAttribute('aria-pressed', String(b === p))); return; }
+  if (e.target.closest('#tcDel')) {
+    const b = $('#tcDel');
+    if (tui.delArm !== 'card') { tui.delArm = 'card'; b.textContent = 'Click again to delete'; return; }
+    try { setTeam(await teamCall('/api/team/delete', { id: $('#tcId').value })); $('#tcardDlg').close(); toast('Team card deleted'); } catch (err) { toast(err.message); }
+  }
+});
+$('#tcardForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const prio = +($('#tcPrio [aria-pressed="true"]')?.dataset.p || 0);
+  try {
+    setTeam(await teamCall('/api/team/update', { id: $('#tcId').value, title: $('#tcTitle').value, assignee: $('#tcWho').value, due: $('#tcDue').value, time: $('#tcTime').value, prio, notes: $('#tcNotes').value }));
+    $('#tcardDlg').close(); toast('Saved');
+  } catch (err) { toast(err.message); }
+});
+// The leader's view and the dialog refresh every few seconds; the app gets live updates from the server.
+setInterval(() => { if (ui.view === 'team' || $('#teamDlg').open) loadTeam(); }, 4000);
+setInterval(loadTeam, 30000);
+
+/* =================== alarms dialog =================== */
+// "Coming up" comes from the desktop app, which rings the alarms; routine alarms are kept in db.routines.
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAYS = [0, 1, 2, 3, 4];   // Sunday to Thursday
+let upcoming = null;
+function kindLabel(e) {
+  if (e.kind === 'routine') return 'Routine';
+  if (e.kind === 'alarm') return 'Alarm';
+  if (e.kind === 'before') return ALERTS.find(a => a[0] === e.mins)?.[1] || 'Reminder';
+  return 'Due';
+}
+function renderAlarms() {
+  const local = d => `${P.iso(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  const soon = !PIN ? '<p class="hint">Alarms ring through the Flow app. Opened in a browser, Flow only reminds you at the due time while this page is open.</p>'
+    : upcoming === null ? '<p class="hint">Loading…</p>'
+    : !upcoming.length ? '<p class="hint">Nothing in the next 7 days. Add reminders from a card, or a routine alarm below.</p>'
+    : `<ul class="soon">${upcoming.map(e => { const at = local(new Date(e.at)); return `<li><span class="when">${esc(alarmLabel(at))}</span><span class="name" dir="auto">${esc(e.title)}</span><span class="kind">${esc(kindLabel(e))}</span></li>`; }).join('')}</ul>`;
+  const rows = db.routines.map(r => `<div class="routine${r.on ? '' : ' off'}" data-rid="${r.id}">
+      <input class="field r-label" data-rf="label" value="${esc(r.label)}" aria-label="Alarm name" dir="auto">
+      <input class="field r-time" type="time" data-rf="time" value="${r.time}" aria-label="Time for ${esc(r.label)}">
+      <div class="days" role="group" aria-label="Days for ${esc(r.label)}">${DAYS.map((d, i) => `<button type="button" class="tog" data-rday="${i}" aria-pressed="${r.days.includes(i)}">${d.slice(0, 2)}</button>`).join('')}</div>
+      <button type="button" class="tog onoff" data-ron aria-pressed="${r.on}" title="${r.on ? 'On' : 'Off'}">${r.on ? 'On' : 'Off'}</button>
+      <button type="button" class="col-tool" data-rdel aria-label="Delete ${esc(r.label)}" title="Delete">${ICON.trash || ICON.x}</button>
+    </div>`).join('');
+  $('#alarmsBody').innerHTML = `<h3>Coming up</h3>${soon}
+    <h3>Routine alarms</h3>
+    <p class="hint">Rings at the same time on the days you pick, like a daily stand-up.</p>
+    ${rows || ''}
+    <button type="button" class="btn" data-radd style="margin-top:8px">${ICON.plus}Add routine alarm</button>`;
+}
+async function loadUpcoming() {
+  if (!PIN || !sync.online) { upcoming = PIN ? [] : null; return renderAlarms(); }
+  try { const r = await api('/api/alarms'); upcoming = r.status === 200 && Array.isArray(r.body) ? r.body : []; } catch { upcoming = []; }
+  if ($('#alarmsDlg').open) renderAlarms();
+}
+// The desktop app reads the routines from tasks.json, so save first, then ask it what's coming up.
+function routineCommit(fn, opts) { commit(fn, opts); renderAlarms(); if (PIN) setTimeout(loadUpcoming, 700); }
+$('#alarmsBtn').addEventListener('click', () => { upcoming = null; renderAlarms(); $('#alarmsDlg').showModal(); loadUpcoming(); });
+$('#alarmsBody').addEventListener('click', e => {
+  if (e.target.closest('[data-radd]')) {
+    return routineCommit(() => { db.routines.push({ id: uid(), label: 'Daily stand-up', time: '09:30', days: [...WEEKDAYS], on: true }); }, { toast: 'Routine alarm added' });
+  }
+  const row = e.target.closest('[data-rid]'); if (!row) return;
+  const r = db.routines.find(x => x.id === row.dataset.rid); if (!r) return;
+  const day = e.target.closest('[data-rday]');
+  if (day) { const d = +day.dataset.rday; return routineCommit(() => { r.days = r.days.includes(d) ? r.days.filter(x => x !== d) : [...r.days, d].sort(); }); }
+  if (e.target.closest('[data-ron]')) return routineCommit(() => { r.on = !r.on; });
+  if (e.target.closest('[data-rdel]')) return routineCommit(() => { db.routines = db.routines.filter(x => x !== r); }, { toast: `Deleted “${r.label}”` });
+});
+$('#alarmsBody').addEventListener('change', e => {
+  const f = e.target.closest('[data-rf]'); const row = e.target.closest('[data-rid]'); if (!f || !row) return;
+  const r = db.routines.find(x => x.id === row.dataset.rid); if (!r) return;
+  if (f.dataset.rf === 'label') routineCommit(() => { r.label = f.value.trim() || 'Alarm'; });
+  else if (/^\d\d:\d\d$/.test(f.value)) routineCommit(() => { r.time = f.value; });
+});
+['#settingsDlg', '#keysDlg', '#alarmsDlg', '#teamDlg', '#tcardDlg'].forEach(s => $(s).addEventListener('click', e => { if (e.target === e.currentTarget || e.target.closest('[data-close]')) e.currentTarget.close(); }));
 $('#settingsBody').addEventListener('click', e => {
   const s = e.target.closest('[data-set]');
   if (s) { const k = s.dataset.set; db.settings[k] = k === 'weekStart' ? +s.dataset.val : s.dataset.val; save(); renderSettings(); render(); return; }
@@ -1602,6 +1969,7 @@ setInterval(() => { renderHeader(); renderWrap(); }, 60000);
     render();
     applyOps(ops);
     waitLoop();
+    loadTeam();
   } else {
     applyThemeFromDb();
     render();

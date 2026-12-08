@@ -15,7 +15,7 @@ Flow برنامج مهام لـ Windows. مهامك بتكون على شكل ك�
 ### التحميل
 
 1. ادخل صفحة **[Releases](https://github.com/ashohdy/flow-todo/releases/latest)**.
-2. تحت **Assets** دوس على **`Flow-Setup-1.0.0.exe`** عشان يتحمّل (حوالي 116 ميجا).
+2. تحت **Assets** دوس على **`Flow-Setup-1.1.0.exe`** عشان يتحمّل (حوالي 117 ميجا).
 
 **المطلوب:** Windows 10 أو 11 (64-bit). مش محتاج تثبّت أي حاجة تانية.
 
@@ -65,9 +65,26 @@ Flow برنامج مهام لـ Windows. مهامك بتكون على شكل ك�
 
 **اختصارات الكيبورد:** دوس `?` جوه البرنامج عشان تشوفها كلها.
 
+### المنبهات
+
+- **فكّرني قبلها:** افتح الكارت، وتحت **Reminders** اختار إمتى يفكّرك: في الميعاد، أو قبله بـ ٥ دقايق، أو ١٥ دقيقة، أو ساعة، أو يوم. لازم الكارت يكون ليه وقت.
+- **منبه في وقت معيّن:** في نفس المكان اختار يوم وساعة ودوس **Add alarm**. تقدر تحط أكتر من منبه للكارت الواحد.
+- **منبهات يومية:** دوس على الجرس 🔔 اللي فوق ← **Add routine alarm**. اكتب اسمه ووقته واختار الأيام، زي "اجتماع الصبح ٩:٣٠ من الأحد للخميس".
+- نفس الجرس بيوريك المنبهات الجاية في الـ ٧ أيام الجايين.
+- لما المنبه يرن، الـ pin بيظهر كارت فيه: تمّت / أجّل ١٠ دقايق / افتح.
+
+### الفريق
+
+قائد الفريق يوزّع المهام من Flow، فتظهر في لوحة كل عضو، والقائد يشوف كل واحد وصل لفين.
+
+- **القائد** بيعمل سيرفر مجاني للفريق مرة واحدة، على الإنترنت ومن غير ما ينزّل حاجة. الخطوات في [دليل إعداد الفريق](docs/TEAM-SETUP.md#arabic) (حوالي ٥ دقايق). بعدها يبعت **كود الفريق** للأعضاء.
+- **العضو:** **Settings ← Team ← Join a team**، يلصق الكود ويكتب اسمه وإيميله وباسورد.
+- **توزيع مهمة:** القائد يفتح تبويب **Team** ويكتب مثلاً `Prepare report friday 10am !1 @omar`.
+- **عند العضو:** الكارت بيوصل في أول عمود وعليه اسم القائد. العضو يحرّكه ويخلّصه بس، والقائد هو اللي يعدّل العنوان والميعاد والأولوية أو يمسحه.
+
 ### بياناتك
 
-- كروتك محفوظة على جهازك بس، في `%APPDATA%\Flow`، ومفيش أي حاجة بتتبعت على الإنترنت.
+- كروتك محفوظة على جهازك بس، في `%APPDATA%\Flow`، ومفيش أي حاجة بتتبعت على الإنترنت، غير كروت الفريق لو انضميت لفريق (دي بتتخزن على سيرفر فريقك).
 - Flow بيعمل نسخة احتياطية كل يوم، وبيحتفظ بآخر 14 يوم.
 - **لو عايز نفس الكروت على جهازين:** من **Settings ← Your cards ← Change folder…** اختار فولدر جوه OneDrive أو Dropbox، واختار نفس الفولدر على الجهاز التاني. استخدم جهاز واحد في المرة.
 - تقدر كمان تعمل **Export** وتحفظ الكروت في ملف، وتعمل **Import** عشان ترجّعها.
@@ -87,7 +104,7 @@ Flow is a to-do app for Windows. Your tasks are cards on a kanban board, and a s
 ### Download
 
 1. Go to **[Releases](https://github.com/ashohdy/flow-todo/releases/latest)**.
-2. Under **Assets**, click **`Flow-Setup-1.0.0.exe`** (about 116 MB).
+2. Under **Assets**, click **`Flow-Setup-1.1.0.exe`** (about 117 MB).
 
 **Requirements:** Windows 10 or 11 (64-bit). Nothing else to install.
 
@@ -135,9 +152,26 @@ Example: `Call Sara tomorrow 5pm #work !1`
 
 **Keyboard:** press `?` in Flow for all shortcuts.
 
+### Alarms
+
+- **Remind me before:** open a card and, under **Reminders**, pick when to be reminded: at the due time, or 5 min, 15 min, 1 hour or 1 day before. The card needs a due time.
+- **Alarm at an exact time:** in the same place, pick a date and time and press **Add alarm**. A card can have several.
+- **Daily routine alarms:** click the bell 🔔 at the top → **Add routine alarm**. Set a name, a time and the days, e.g. "Stand-up 9:30, Sunday to Thursday".
+- The same bell lists what's coming up in the next 7 days.
+- When an alarm goes off, the pin shows Done / Snooze 10 min / Open.
+
+### Teams
+
+A team leader assigns cards in Flow. They appear on each member's board, and the leader sees everyone's progress.
+
+- **The leader** sets up a free team server once, online, with nothing to install. Follow the [team setup guide](docs/TEAM-SETUP.md) (about 5 minutes), then send the **team code** to the team.
+- **Members:** **Settings → Team → Join a team**, paste the code, and enter a name, email and password.
+- **Assigning:** the leader opens the **Team** tab and types e.g. `Prepare report friday 10am !1 @omar`.
+- **On the member's board:** the card arrives in the first column, tagged with the leader's name. Members move and finish it. Only the leader changes its title, date or priority, or deletes it.
+
 ### Your data
 
-- Cards are stored only on your PC, in `%APPDATA%\Flow`. Nothing is sent anywhere.
+- Cards are stored only on your PC, in `%APPDATA%\Flow`. Nothing is sent anywhere, except team cards if you join a team (they live on your team's own server).
 - Flow keeps a backup for each of the last 14 days.
 - **Same cards on two PCs:** in **Settings → Your cards → Change folder…**, choose a OneDrive or Dropbox folder, then choose the same folder on the other PC. Use one PC at a time.
 - **Export** and **Import** in Settings save your cards to a file and load them back.
@@ -154,12 +188,15 @@ In **Windows Settings → Apps**, find **Flow** and click **Uninstall**. Your ca
 |---|---|
 | [`flow-desktop/`](flow-desktop/) | The Windows program (Electron). Build steps are in its [README](flow-desktop/README.md). |
 | [`Flow/`](Flow/) | The first version: one HTML file plus a PowerShell helper for the pin. |
+| [`supabase/`](supabase/) | The team server's tables and rules ([setup guide](docs/TEAM-SETUP.md)). |
 | [`DESIGN.md`](DESIGN.md) | The full design spec. |
 
 ```powershell
 cd flow-desktop
 npm install
 npm start        # run from source
-npm test         # tests
+npm test         # tests (data, parser, team sync, team server rules)
+npm run e2e      # drive the real app
+npm run e2e:team # two copies of Flow as leader and member
 npm run dist     # build the installer into flow-desktop/dist/
 ```

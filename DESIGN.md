@@ -199,3 +199,62 @@ Flow as a real program you install on any Windows 10 or 11 PC: `Flow-Setup-1.0.0
 - The board reaches its data through a private `flow://` address inside the program. No network port is opened.
 
 **Out of scope for 1.0:** auto-update, code signing, Mac and Linux, ARM64 builds (x64 runs on ARM PCs through Windows emulation).
+
+## 15. Alarms (1.1)
+
+Three kinds of alarm. All of them go off on the pin (or as a Windows notification when the pin is off), with a sound, while Flow is running.
+
+| Kind | Where you set it | Goes off |
+|---|---|---|
+| **Before the due time** | Card panel → Reminders: chips for *At due time*, *5 min*, *15 min*, *1 hour* and *1 day before*. Any mix. | At each chosen offset before the card's due date and time. A card needs a time first. A new card with a time gets *At due time* (as before). |
+| **Custom alarm times** | Card panel → Reminders → *+ Add alarm*: any date and time, as many as you like. | At each exact time, even if the card has no due date. |
+| **Routine alarms** | Header bell → Alarms → *Routine alarms*: a label, a time and the days (e.g. "Stand-up", 09:00, Sun–Thu). Each one can be switched off. | On those days at that time. Not tied to a card. |
+
+- No card alarm goes off for a finished or archived card.
+- An alarm missed by more than an hour (because Flow wasn't running) doesn't pop up later. The red overdue badge already shows the card.
+- The pin card says what the alarm is: *Reminder · 17:00*, *In 15 min · 17:00*, *Alarm · Tue 09:00*, or the routine's label. Card alarms offer Done / Snooze 10 min / Open, and routine alarms offer Dismiss / Snooze 10 min.
+- Cards with alarms beyond *At due time* show a bell pill. Hover it to see the next alarm.
+- The header bell opens the **Alarms** dialog: *Coming up* (the next alarms in the coming 7 days, from cards and routines) and *Routine alarms*.
+- Data: `task.alerts` (minutes before: 0, 5, 15, 60, 1440), `task.alarms` (`[{id, at: "YYYY-MM-DDTHH:MM"}]`), `db.routines` (`[{id, label, time, days: [0–6], on}]`). Older cards get `alerts: [0]` if they have a time.
+
+## 16. Team (1.1)
+
+A team leader assigns cards to team members, and each member's cards appear on their own board.
+
+**Server.** The team's cards live in a free Supabase project (a hosted database with logins at supabase.com). Nothing is installed on anyone's PC. The leader creates the project once in the browser and pastes `supabase/schema.sql` into its SQL editor; [docs/TEAM-SETUP.md](docs/TEAM-SETUP.md) walks through it. The server itself enforces who may do what (row-level security), not just the app.
+
+**Joining.**
+- The leader opens Settings → Team → **Create a team** and enters the project's URL and public key, a team name, their name, email and a password. Flow then shows a **team code** to share.
+- Members choose Settings → Team → **Join a team**, then paste the team code and enter their name, email and a password.
+- One team per Flow install. Signing in again on another PC uses the same email and password.
+
+| | Leader | Member |
+|---|---|---|
+| See cards | All the team's cards, in the **Team** view | Only cards assigned to them, on their board |
+| Create, edit, reassign, delete | Yes | No: title, notes, date and priority are read-only for them |
+| Move between columns, finish | Their own cards | Their own cards. The leader sees the status change live. |
+| Remove members, new team code | Yes | No. A member can leave. |
+
+**On a member's board.**
+- An assigned card arrives in the first column, in a project named after the team, with an "From ‹leader›" pill.
+- Moving it updates its status for the leader: the first column means *To do*, Done means *Done*, and any other column means *In progress*.
+- Alarms, subtasks and the focus timer on it are the member's own and stay on their PC.
+- If the leader deletes or reassigns the card, it leaves the member's board.
+- Assigned cards are saved in `tasks.json` like any card, so they show offline and on the pin. Status changes made offline are sent when Flow is back online.
+
+**Team view (leader).**
+- One row per member with their cards, shown as *To do / In progress / Done*.
+- An **Assign** box at the top: quick-add text plus a member picker. `@name` in the text also picks the member, e.g. `Prepare report friday @omar !1`.
+- Click a card to edit, reassign or delete it.
+
+**Security.**
+- The team code holds the project URL, the public key (safe to share by design) and an invite code. The leader can replace the invite code at any time.
+- Each person's login session is stored encrypted with Windows' own data protection.
+- Flow never sees or stores the project's secret (service) key.
+
+**How it stays in step.** Flow compares instead of replaying a log, so being offline, an undo on the board or a missed live update all fix themselves:
+- **Server to board:** when the member's assigned cards differ from the team cards in `tasks.json`, the app queues one `{op:'team'}` for the board to apply (add, update, remove).
+- **Board to server:** when a team card's column means a different status than the server has, the app sends it.
+- **When it checks:** on live updates from the server, every 60 seconds, and when a team card changes column.
+- **Leaving:** the leader can't leave their own team.
+- **Code:** `src/team.js`, `src/team-supabase.js`, `supabase/schema.sql`, with tests in `test/team.test.mjs`, `test/schema.test.mjs` and `test/e2e-team.mjs`.

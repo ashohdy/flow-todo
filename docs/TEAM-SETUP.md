@@ -1,0 +1,119 @@
+# Set up a Flow team / إعداد فريق في Flow
+
+[English](#english) · [العربية](#arabic)
+
+<a id="english"></a>
+
+## English
+
+A team leader assigns cards in Flow, and they appear on each member's board. The team's cards are kept in a free **Supabase** project: a hosted database with logins. It runs in the cloud, so nothing is installed on anyone's PC.
+
+**Only the team leader does this, once (about 5 minutes).** Members just paste the team code the leader sends them.
+
+### 1. Make the Supabase project
+
+1. Go to [supabase.com](https://supabase.com) and sign up (free).
+2. Choose **New project**. Give it a name (e.g. *flow-team*), set a database password (keep it somewhere safe; Flow never needs it), and pick the region closest to your team. Press **Create new project** and wait a minute or two.
+
+### 2. Add Flow's tables and rules
+
+1. Open [`supabase/schema.sql`](../supabase/schema.sql) and copy all of it (on GitHub, use the **Copy raw file** button).
+2. In your project, open **SQL Editor** in the left bar, then **New query**.
+3. Paste and press **Run**. It should say *Success. No rows returned*.
+
+This creates the team's tables and the rules the server enforces: members see only their own cards and can only move them. The leader sees and changes everything.
+
+### 3. Let people sign in straight away
+
+Open **Authentication** → **Sign In / Providers** → **Email**, turn off **Confirm email**, and save.
+
+If you leave it on, each person gets an email with a link the first time and must open it before Flow can sign them in.
+
+### 4. Create the team in Flow
+
+1. In Supabase, open **Project Settings** → **API** (it may be called **Data API** or **API Keys**). Copy:
+   - the **Project URL**, like `https://abcdefgh.supabase.co`
+   - the **anon** / **publishable** key. This key is public by design.
+   - ⚠️ Never copy the **service_role** / **secret** key anywhere. Flow doesn't need it.
+2. In Flow: **Settings → Team → Join or create a team… → Create a team**. Paste the URL and key, then enter a team name, your name, your email and a new password (8+ characters).
+3. Flow shows a **team code** that starts with `FLOW-`. Send it to your team (chat, email…).
+
+### 5. Members join
+
+Each member installs Flow, then opens **Settings → Team → Join or create a team… → Join a team**. They paste the team code and enter their name, email and a password.
+
+They use the same email and password to sign in again on another PC.
+
+### Using it
+
+- **Leader:** the **Team** tab shows each member's cards as *To do / In progress / Done*. To assign, type in the box at the top, e.g. `Prepare report friday 10am !1 @omar`, or pick the person from the list. Click a card to edit, reassign or delete it.
+- **Member:** assigned cards arrive in your first column with a *From ‹leader›* tag. Move them between columns and finish them, and your leader sees the progress. Alarms, subtasks and the focus timer on them stay on your PC.
+- **New code:** in Team settings, **New code** stops the old code from working. People already in the team stay.
+- **Removing someone:** in Team settings, **Remove** next to their name. Their team cards leave their board.
+
+### Good to know
+
+- Free Supabase projects are paused after about a week with no activity. If Flow says it can't reach the team server after a long break, open your project on supabase.com and press **Restore**.
+- The team's card titles and notes are stored in your Supabase project. Members' own (non-team) cards never leave their PCs.
+- Each person's sign-in is saved on their PC, encrypted by Windows.
+
+---
+
+<a id="arabic"></a>
+
+<div dir="rtl">
+
+## العربية
+
+قائد الفريق يوزّع المهام من Flow، فتظهر في لوحة كل عضو. كروت الفريق محفوظة في مشروع **Supabase** مجاني: قاعدة بيانات على الإنترنت بتسجيل دخول. مش هتنزّل أي حاجة على أي جهاز.
+
+**قائد الفريق بس هو اللي يعمل الخطوات دي، مرة واحدة (حوالي 5 دقايق).** الأعضاء بيلصقوا كود الفريق اللي القائد يبعتهولهم وخلاص.
+
+### 1. اعمل مشروع Supabase
+
+1. ادخل على [supabase.com](https://supabase.com) واعمل حساب (مجاني).
+2. اختار **New project**. سمّيه (مثلاً *flow-team*)، وحط باسورد لقاعدة البيانات (احتفظ بيها، Flow مش محتاجها)، واختار أقرب منطقة لفريقك. دوس **Create new project** واستنى دقيقة أو اتنين.
+
+### 2. ضيف جداول وقواعد Flow
+
+1. افتح ملف [`supabase/schema.sql`](../supabase/schema.sql) وانسخه كله (في GitHub دوس زرار **Copy raw file**).
+2. في المشروع افتح **SQL Editor** من الشريط الجانبي، بعدين **New query**.
+3. الصق ودوس **Run**. المفروض يظهر *Success. No rows returned*.
+
+كده اتعملت جداول الفريق والقواعد اللي السيرفر نفسه بيطبقها: العضو يشوف كروته بس ويقدر يحركها بس. القائد يشوف ويعدّل كل حاجة.
+
+### 3. خلّي الناس تدخل على طول
+
+افتح **Authentication** ← **Sign In / Providers** ← **Email**، اقفل **Confirm email**، واحفظ.
+
+لو سبته شغال، كل واحد هيوصله إيميل فيه لينك أول مرة، ولازم يفتحه قبل ما Flow يقدر يدخّله.
+
+### 4. اعمل الفريق من Flow
+
+1. في Supabase افتح **Project Settings** ← **API** (ممكن يكون اسمها **Data API** أو **API Keys**) وانسخ:
+   - **Project URL**، شكله كده `https://abcdefgh.supabase.co`
+   - مفتاح **anon** أو **publishable**. ده مفتاح عام ومعمول عشان يتشارك.
+   - ⚠️ أوعى تنسخ مفتاح **service_role** أو **secret** في أي مكان. Flow مش محتاجه.
+2. في Flow: **Settings ← Team ← Join or create a team… ← Create a team**. الصق الـ URL والمفتاح، واكتب اسم الفريق واسمك وإيميلك وباسورد جديد (8 حروف أو أكتر).
+3. Flow هيطلعلك **كود فريق** بيبدأ بـ `FLOW-`. ابعته لفريقك (شات، إيميل…).
+
+### 5. الأعضاء ينضموا
+
+كل عضو ينزّل Flow، ويفتح **Settings ← Team ← Join or create a team… ← Join a team**، ويلصق كود الفريق ويكتب اسمه وإيميله وباسورد.
+
+بنفس الإيميل والباسورد يقدر يدخل من أي جهاز تاني.
+
+### الاستخدام
+
+- **القائد:** تبويب **Team** بيعرض كروت كل عضو: *To do / In progress / Done*. عشان توزّع مهمة اكتب في الخانة اللي فوق، مثلاً `Prepare report friday 10am !1 @omar`، أو اختار الشخص من القائمة. دوس على أي كارت عشان تعدّله أو تنقله لحد تاني أو تمسحه.
+- **العضو:** الكروت بتوصلك في أول عمود وعليها *From ‹اسم القائد›*. حرّكها بين الأعمدة وخلّصها، والقائد بيشوف التقدم. المنبهات والمهام الفرعية ومؤقت التركيز عليها بتفضل على جهازك.
+- **كود جديد:** من إعدادات الفريق، **New code** بيوقف الكود القديم. اللي في الفريق بيفضلوا فيه.
+- **شيل حد من الفريق:** من إعدادات الفريق دوس **Remove** جنب اسمه. كروت الفريق هتتشال من لوحته.
+
+### معلومات مهمة
+
+- مشاريع Supabase المجانية بتتوقف لو فضلت حوالي أسبوع من غير استخدام. لو Flow قال إنه مش قادر يوصل لسيرفر الفريق بعد فترة طويلة، افتح مشروعك على supabase.com ودوس **Restore**.
+- عناوين وملاحظات كروت الفريق متخزنة في مشروع Supabase بتاعك. كروت الأعضاء الشخصية (مش كروت الفريق) عمرها ما بتخرج من أجهزتهم.
+- تسجيل دخول كل واحد متخزن على جهازه ومتشفّر بتشفير ويندوز.
+
+</div>
