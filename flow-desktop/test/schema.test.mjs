@@ -25,7 +25,7 @@ before(async () => {
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     create role anon; create role authenticated;
     grant usage on schema public, auth to anon, authenticated;
-    alter default privileges in schema public grant all on tables to anon, authenticated;
+    -- No default table grants: like a project made with "Grant API access to new tables automatically" off.
     alter default privileges in schema public grant all on functions to anon, authenticated;
     create publication supabase_realtime;
     insert into auth.users values ('${LEAD}'), ('${OMAR}'), ('${SARA}'), ('${EVE}');

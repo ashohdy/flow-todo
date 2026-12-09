@@ -79,6 +79,12 @@ create policy "leader edits" on public.team_tasks for update to authenticated
 drop policy if exists "leader deletes" on public.team_tasks;
 create policy "leader deletes" on public.team_tasks for delete to authenticated using (public.is_leader(team_id));
 
+-- Table access for signed-in people, spelled out: a project made with "Grant API access to new tables
+-- automatically" turned off grants nothing by itself. The row rules above still decide which rows.
+grant usage on schema public to authenticated;
+grant select, delete on public.members to authenticated;
+grant select, insert, update, delete on public.team_tasks to authenticated;
+
 -- Members can't change a role or join another team by writing rows: only through these functions.
 revoke insert, update on public.members from authenticated, anon;
 grant update (name) on public.members to authenticated;
