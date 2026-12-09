@@ -101,11 +101,14 @@ create or replace function public.new_code() returns text language sql volatile 
 $$;
 
 -- Leader: make a team. Returns its id, name and invite code.
+-- One team per project: every team code carries the project's address, so without this anyone who
+-- has seen one could make teams of their own on the leader's project.
 create or replace function public.create_team(p_team text, p_name text) returns json
 language plpgsql security definer set search_path = public as $$
 declare t teams;
 begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if exists (select 1 from teams) then raise exception 'This team server already has a team. Ask its leader for the team code.'; end if;
   insert into teams (name, leader, invite_code) values (trim(p_team), auth.uid(), new_code()) returning * into t;
   insert into members (team_id, user_id, name, role) values (t.id, auth.uid(), trim(p_name), 'leader');
   return json_build_object('team_id', t.id, 'team_name', t.name, 'invite_code', t.invite_code, 'role', 'leader');

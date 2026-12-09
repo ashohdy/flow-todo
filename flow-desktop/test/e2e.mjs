@@ -186,6 +186,10 @@ try {
     await new Promise(r => setTimeout(r, 300));
     assert.equal(await main(() => global.flowTest.windows().board.isVisible()), false);
     assert.equal(await main(() => !global.flowTest.windows().board.isDestroyed()), true);
+    // Alt+F4 on the quick-add box, the pin or the card only hides it.
+    await main(() => { const w = global.flowTest.windows(); for (const k of ['qa', 'pin', 'card']) w[k].close(); });
+    await new Promise(r => setTimeout(r, 300));
+    assert.deepEqual(await main(() => { const w = global.flowTest.windows(); return ['qa', 'pin', 'card'].filter(k => w[k].isDestroyed()); }), []);
   });
 
   assert.deepEqual(errors, [], 'no errors in the board console');

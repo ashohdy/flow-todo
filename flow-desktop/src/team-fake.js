@@ -28,6 +28,7 @@ function fakeBackend(file) {
     async signOut() { uid = null; },
     async createTeam(team, name) {
       return change(s => {
+        if (s.teams.length) throw new Error('This team server already has a team. Ask its leader for the team code.');
         const t = { id: id(), name: team, leader: me(), invite_code: code() };
         s.teams.push(t); s.members.push({ team_id: t.id, user_id: uid, name, role: 'leader' });
         return { team_id: t.id, team_name: t.name, invite_code: t.invite_code, role: 'leader' };

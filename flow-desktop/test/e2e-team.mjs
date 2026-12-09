@@ -53,6 +53,7 @@ try {
     await M.board.click('[data-team="dlg"]');
     await M.board.screenshot({ path: path.join(shots, 'team-join.png') });
     await M.board.fill('#tCode', code);
+    await M.board.waitForSelector('#tCodeHost:has-text("example.supabase.co")');
     await M.board.fill('#tName', 'Omar');
     await M.board.fill('#tEmail', 'omar@example.com');
     await M.board.fill('#tPass', 'short');
@@ -90,10 +91,10 @@ try {
 
   await step('the leader sees it move to In progress', async () => {
     await L.board.waitForSelector('.trow:has-text("Omar") .tcol.doing .tcard:has-text("Prepare report")', { timeout: 12000 });
-    await L.board.fill('#assignText', 'Call the supplier friday');
+    await L.board.fill('#assignText', 'Monthly call with the supplier friday');
     await L.board.selectOption('#assignWho', { label: 'Omar' });
     await L.board.press('#assignText', 'Enter');
-    await L.board.waitForSelector('.tcard:has-text("Call the supplier")');
+    await L.board.waitForSelector('.tcard:has-text("Monthly call with the supplier")');
     await L.board.screenshot({ path: path.join(shots, 'team-view.png') });
   });
 
@@ -102,10 +103,10 @@ try {
     await L.board.fill('#tcTitle', 'Prepare the report');
     await L.board.click('#tcardForm [type=submit]');
     await M.board.waitForSelector('.card:has-text("Prepare the report")', { timeout: 12000 });
-    assert.equal(tasksOf(M).find(x => x.title === 'Prepare the report').col !== tasksOf(M).find(x => x.title === 'Call the supplier').col, true, 'member’s column kept');
-    await L.board.click('.tcard:has-text("Call the supplier")');
+    assert.equal(tasksOf(M).find(x => x.title === 'Prepare the report').col !== tasksOf(M).find(x => x.title === 'Monthly call with the supplier').col, true, 'member’s column kept');
+    await L.board.click('.tcard:has-text("Monthly call with the supplier")');
     await L.board.click('#tcDel'); await L.board.click('#tcDel');
-    await until(async () => !(await M.board.locator('.card:has-text("Call the supplier")').count()), 'card removed from the member’s board');
+    await until(async () => !(await M.board.locator('.card:has-text("Monthly call with the supplier")').count()), 'card removed from the member’s board');
   });
 
   await step('the member leaves; team cards leave their board', async () => {

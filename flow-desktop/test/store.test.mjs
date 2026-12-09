@@ -198,6 +198,16 @@ test('alarms: a routine moved to a later time still goes off today', () => {
   assert.deepEqual(s.dueAlarms(marks).map(r => r.title), ['Stand-up']);
 });
 
+test('alarms: a routine doesn’t ring for a time before it was set', () => {
+  const s = new Store(tmp(), { now, token: 'tok' });   // 18:00 on a Tuesday
+  const put = (time, since) => s.handle('PUT', '/api/state', q(`base=${s.rev}`), H, JSON.stringify(db([], { routines: [{ id: 'su', label: 'Stand-up', time, days: [2], on: true, since }] })));
+  const marks = { fired: {}, snoozed: {} };
+  put('17:30', NOW - 60000);                             // made at 17:59: 17:30 has already gone
+  assert.deepEqual(s.dueAlarms(marks), []);
+  put('18:00', NOW + 30000);                             // set to this very minute: rings
+  assert.deepEqual(s.dueAlarms(marks).map(r => r.title), ['Stand-up']);
+});
+
 test('upcoming alarms for the next days, soonest first', () => {
   const s = new Store(tmp(), { now, token: 'tok' });
   s.handle('PUT', '/api/state', q(`base=${s.rev}`), H, JSON.stringify(db([

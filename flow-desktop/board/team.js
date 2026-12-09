@@ -1,0 +1,255 @@
+// The board's team UI: the Team dialog (join, create, members, invite code), the leader's Team view
+// and assign box. tools/build-board.mjs inlines this file where board/body.html has /*FLOW-TEAM*/,
+// inside the board's main script, so it shares that script's state and helpers.
+/* =================== team =================== */
+// The desktop app talks to the team server (src/team.js); this page shows it and sends the leader's actions.
+let teamS = null;   // GET /api/team, null in a browser
+const TEAM_GUIDE = 'https://github.com/ashohdy/flow-todo/blob/main/docs/TEAM-SETUP.md';
+const isLeader = () => !!(teamS && teamS.joined && teamS.role === 'leader');
+const tui = { mode: 'join', busy: false, err: '', copied: false, delArm: '' };
+async function teamCall(path, body) {
+  const r = await api(path, { method: 'POST', body: JSON.stringify(body || {}) });
+  if (r.status !== 200) throw new Error((r.body && r.body.error) || 'Something went wrong');
+  return r.body;
+}
+async function loadTeam() {
+  if (!PIN || !PIN.desktop || !sync.online) return;
+  try { const r = await api('/api/team'); if (r.status === 200) setTeam(r.body); } catch {}
+}
+function setTeam(st) {
+  const before = JSON.stringify(teamS);
+  teamS = st;
+  if (ui.view === 'team' && !isLeader()) leaveTeamView();
+  if (before === JSON.stringify(st)) return;
+  renderToolbar();
+  if (ui.view === 'team') renderMain();
+  if ($('#teamDlg').open && !tui.busy) renderTeamDlg();
+  if ($('#settingsDlg').open) renderSettings();
+}
+// Only leaders have the Team view: anyone else who had it saved gets the board back.
+function leaveTeamView() { ui.view = 'board'; lsSet('flow.view', 'board'); render(); }
+function openTeamDlg() { tui.err = ''; tui.copied = false; renderTeamDlg(); $('#teamDlg').showModal(); loadTeam(); }
+document.addEventListener('click', e => { if (e.target.closest('[data-team="dlg"]')) { $('#settingsDlg').close(); openTeamDlg(); } });
+
+function renderTeamDlg() {
+  const st = teamS || { joined: false };
+  const fld = (id, label, attrs = '') => `<label class="tf"><span>${label}</span><input class="field" id="${id}" ${attrs}></label>`;
+  const err = `<p class="t-err" role="alert">${esc(tui.err)}</p>`;
+  const go = label => `<div class="btn-row"><button type="submit" class="btn primary"${tui.busy ? ' disabled' : ''}>${tui.busy ? 'Please wait…' : label}</button></div>`;
+  let h;
+  if (!st.joined) {
+    h = `<p class="hint">${st.error ? esc(st.error) + ' ' : ''}Your team leader assigns cards and they appear on your board. Your own cards stay private on this PC.</p>
+      <div class="seg" role="group" aria-label="Join or create" style="margin:12px 0 14px"><button type="button" data-tmode="join" aria-pressed="${tui.mode === 'join'}">Join a team</button><button type="button" data-tmode="create" aria-pressed="${tui.mode === 'create'}">Create a team</button></div>
+      <form id="teamForm" autocomplete="off">` + (tui.mode === 'join'
+      ? `<label class="tf"><span>Team code</span><textarea class="field" id="tCode" rows="3" placeholder="FLOW-… (your team leader sends it)" spellcheck="false" required></textarea></label><div id="tCodeHost"></div>`
+      : `<p class="hint">First set up the team server once (free, in your browser, about 5 minutes): <a href="${TEAM_GUIDE}" target="_blank" rel="noopener">step-by-step guide</a>.</p>
+        ${fld('tUrl', 'Project URL', 'placeholder="https://xxxx.supabase.co" required spellcheck="false"')}
+        ${fld('tKey', 'Public (anon) key', 'placeholder="From Project Settings → API" required spellcheck="false"')}
+        ${fld('tTeam', 'Team name', 'placeholder="e.g. Ops team" required maxlength="80" dir="auto"')}`) +
+      `${fld('tName', 'Your name', 'required maxlength="60" dir="auto" placeholder="As your team will see it"')}
+      ${fld('tEmail', 'Email', 'type="email" required autocomplete="username"')}
+      ${fld('tPass', 'Password', 'type="password" required minlength="8" autocomplete="current-password" placeholder="New here? Choose one, 8+ characters"')}
+      ${err}${go(tui.mode === 'join' ? 'Join team' : 'Create team')}</form>`;
+  } else {
+    const dot = `<span class="sync-dot${st.online ? '' : ' off'}"></span>`;
+    h = `<div class="t-head">${ICON.team}<div><b dir="auto">${esc(st.teamName)}</b><small>${st.role === 'leader' ? 'You’re the team leader' : 'You’re a member'} · ${esc(st.name)}</small></div></div>
+      <p class="hint">${dot}${st.error ? esc(st.error) : st.online ? 'Connected. Changes show up within seconds.' : 'Connecting…'}</p>`;
+    if (st.signedOut) {
+      h += `<form id="teamForm" autocomplete="off"><h3>Sign in again</h3>${fld('tEmail', 'Email', 'type="email" required autocomplete="username"')}${fld('tPass', 'Password', 'type="password" required autocomplete="current-password"')}${err}${go('Sign in')}</form>`;
+    } else if (st.role === 'leader') {
+      h += `<h3>Team code</h3><p class="hint">Send this to the people you want in the team. They paste it in Flow → Settings → Team → Join a team.</p>
+        <textarea class="field t-code" id="tCodeOut" rows="3" readonly spellcheck="false">${esc(st.code || 'Loading…')}</textarea>
+        <div class="btn-row"><button type="button" class="btn" data-tact="copy"${st.code ? '' : ' disabled'}>${tui.copied ? 'Copied' : 'Copy code'}</button><button type="button" class="btn plain" data-tact="newcode" title="The old code stops working. People already in the team stay.">New code</button>
+        <button type="button" class="btn primary" data-tact="view">${ICON.team}Open the Team view</button></div>`;
+    }
+    const ms = st.members || [];
+    h += `<h3>Members <span class="hint">${ms.length}</span></h3><ul class="mlist">${ms.map(m => `<li><span class="avatar">${esc((m.name || '?').slice(0, 1).toUpperCase())}</span><span dir="auto">${esc(m.name)}</span>${m.role === 'leader' ? '<small>leader</small>' : ''}${m.id === st.userId ? '<small>you</small>' : ''}
+        ${st.role === 'leader' && m.role !== 'leader' ? `<button type="button" class="btn plain danger" data-tact="kick" data-uid="${esc(m.id)}">${tui.delArm === m.id ? 'Click again to remove' : 'Remove'}</button>` : ''}</li>`).join('')}</ul>
+      ${st.role === 'leader' && tui.delArm && tui.delArm !== 'leave' ? `<p class="hint">Removing someone also deletes the cards assigned to them, done ones included.</p>` : ''}
+      ${err}${st.role === 'member' ? `<div class="btn-row"><button type="button" class="btn danger" data-tact="leave">${tui.delArm === 'leave' ? 'Click again to leave' : 'Leave team'}</button></div><p class="hint">Leaving removes the team’s cards from your board, and deletes them from the team too.</p>` : ''}`;
+  }
+  $('#teamBody').innerHTML = h;
+}
+$('#teamBody').addEventListener('click', async e => {
+  const m = e.target.closest('[data-tmode]');
+  if (m) { tui.mode = m.dataset.tmode; tui.err = ''; return renderTeamDlg(); }
+  const b = e.target.closest('[data-tact]'); if (!b) return;
+  const a = b.dataset.tact;
+  if (a === 'copy') { navigator.clipboard.writeText(teamS.code).then(() => { tui.copied = true; renderTeamDlg(); }); return; }
+  if (a === 'view') { $('#teamDlg').close(); ui.view = 'team'; lsSet('flow.view', 'team'); return render(); }
+  if ((a === 'kick' && tui.delArm !== b.dataset.uid) || (a === 'leave' && tui.delArm !== 'leave')) { tui.delArm = a === 'kick' ? b.dataset.uid : 'leave'; return renderTeamDlg(); }
+  tui.delArm = ''; tui.err = '';
+  try {
+    if (a === 'newcode') { setTeam(await teamCall('/api/team/new-code')); tui.copied = false; toast('New team code made. The old one no longer works.'); }
+    else if (a === 'kick') setTeam(await teamCall('/api/team/remove-member', { userId: b.dataset.uid }));
+    else if (a === 'leave') { setTeam(await teamCall('/api/team/leave')); }
+  } catch (err) { tui.err = err.message; }
+  renderTeamDlg();
+});
+$('#teamBody').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (tui.busy) return;
+  const v = id => ($('#' + id)?.value || '').trim();
+  const st = teamS || {};
+  let path, body;
+  if (st.joined) { path = '/api/team/signin'; body = { email: v('tEmail'), password: $('#tPass').value }; }
+  else if (tui.mode === 'join') { path = '/api/team/join'; body = { code: v('tCode'), name: v('tName'), email: v('tEmail'), password: $('#tPass').value }; }
+  else { path = '/api/team/create'; body = { url: v('tUrl'), key: v('tKey'), teamName: v('tTeam'), name: v('tName'), email: v('tEmail'), password: $('#tPass').value }; }
+  tui.busy = true; tui.err = '';
+  const keep = [...$('#teamBody').querySelectorAll('input, textarea')].map(x => [x.id, x.value]);
+  renderTeamDlg(); for (const [id, val] of keep) { const x = $('#' + id); if (x) x.value = val; }
+  try {
+    const r = await teamCall(path, body);
+    tui.busy = false; setTeam(r); renderTeamDlg();
+    toast(st.joined ? 'Signed in' : tui.mode === 'join' ? `You joined ${r.teamName}` : `Team “${r.teamName}” created. Send the team code to your team.`);
+  } catch (err) {
+    tui.busy = false; tui.err = err.message; renderTeamDlg();
+    for (const [id, val] of keep) { const x = $('#' + id); if (x && id !== 'tPass') x.value = val; }
+  }
+});
+
+// Which server a team code sends your email and password to. Shown before joining, so a code
+// from someone pretending to be your leader can't quietly collect them.
+function codeHost(code) {
+  const t = String(code || '').replace(/\s+/g, '');
+  if (!/^FLOW-/i.test(t)) return null;
+  try { return new URL(JSON.parse(atob(t.slice(5).replace(/-/g, '+').replace(/_/g, '/'))).u).host; } catch { return null; }
+}
+const supabaseHost = h => /\.supabase\.co$/i.test(h);
+$('#teamBody').addEventListener('input', e => {
+  if (e.target.id !== 'tCode') return;
+  const h = codeHost(e.target.value), box = $('#tCodeHost');
+  box.innerHTML = !h ? '' : supabaseHost(h)
+    ? `<p class="hint">Team server: <b>${esc(h)}</b></p>`
+    : `<p class="t-err" role="alert">This code points to <b>${esc(h)}</b>, which isn’t a Supabase address. Your email and password would be sent there.</p>
+       <label class="tf-check"><input type="checkbox" id="tTrust" required> I trust this server (my team leader runs it)</label>`;
+});
+
+/* ---- Team view (leader) ---- */
+const TSTAT = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done']];
+const memberName = id => (teamS.members.find(m => m.id === id) || {}).name || 'Someone';
+function teamHTML() {
+  return `<div class="team-view" data-skey="team">
+    <form class="assign" id="assignForm" autocomplete="off">
+      <span class="plus-badge" aria-hidden="true">${ICON.plus}</span>
+      <input id="assignText" placeholder="${esc(assignHint())}" aria-label="New team card" dir="auto" maxlength="500">
+      <select class="sel" id="assignWho" aria-label="Assign to">${memberOptions('')}</select>
+      <button class="add-btn" type="submit">Assign</button>
+      <div class="chips" id="assignChips" aria-live="polite"></div>
+    </form>
+    <div id="teamRows">${teamRowsHTML()}</div></div>`;
+}
+function assignHint() {
+  const m = teamS.members.find(x => x.role !== 'leader') || teamS.members[0] || { name: 'name' };
+  return `Assign a card… try “Prepare report friday 10am !1 @${m.name.split(' ')[0].toLowerCase()}”`;
+}
+function memberOptions(sel) {
+  return `<option value="">Who?</option>` + teamS.members.map(m => `<option value="${esc(m.id)}"${m.id === sel ? ' selected' : ''}>${esc(m.name)}${m.id === teamS.userId ? ' (me)' : ''}</option>`).join('');
+}
+function teamRowsHTML() {
+  const weekAgo = Date.now() - 7 * 864e5;
+  const st = teamS, td = todayIso();
+  if (st.members.length < 2) return `<div class="t-empty">${ICON.team}<b>Nobody else is in the team yet</b><span>Send them the team code from <button type="button" class="link" data-team="dlg">Team settings</button>.</span></div>`;
+  const tcard = t => { const over = t.status !== 'done' && t.due && t.due < td;
+    return `<button type="button" class="tcard p${t.prio}" data-tid="${esc(t.id)}" title="Edit"><span class="tt" dir="auto">${esc(t.title)}</span>${t.due ? `<small class="${over ? 'overdue' : ''}">${esc(dayLabel(t.due, { short: true }))}${t.time ? ' · ' + fmtTime(t.time) : ''}</small>` : ''}</button>`; };
+  const members = [...st.members].sort((a, b) => (a.role === 'leader') - (b.role === 'leader'));
+  return members.map(m => {
+    const mine = st.tasks.filter(t => t.assignee === m.id && (t.status !== 'done' || !t.doneAt || Date.parse(t.doneAt) > weekAgo));
+    const by = s => mine.filter(t => t.status === s);
+    const open = mine.filter(t => t.status !== 'done').length;
+    return `<section class="trow"><div class="trow-h"><span class="avatar">${esc(m.name.slice(0, 1).toUpperCase())}</span><b dir="auto">${esc(m.name)}</b>${m.id === st.userId ? '<small>you</small>' : ''}
+        <small>${open ? `${plural(open, 'open card')}` : 'Nothing open'}${by('done').length ? ` · ${by('done').length} done this week` : ''}</small>
+        <button type="button" class="btn plain" data-assign-to="${esc(m.id)}">${ICON.plus}Assign</button></div>
+      <div class="tcols">${TSTAT.map(([s, label]) => `<div class="tcol ${s}"><h4>${label} <span>${by(s).length || ''}</span></h4>${by(s).map(tcard).join('') || '<div class="tnone">—</div>'}</div>`).join('')}</div></section>`;
+  }).join('') + (st.error ? `<p class="hint"><span class="sync-dot off"></span>${esc(st.error)}</p>` : '');
+}
+function renderTeamRows() {
+  const rows = $('#teamRows'); if (!rows) return;
+  rows.innerHTML = teamRowsHTML();
+  const who = $('#assignWho'); if (who && who.options.length !== teamS.members.length + 1) { const v = who.value; who.innerHTML = memberOptions(v); $('#assignText').placeholder = assignHint(); }
+}
+// "@omar" in the text picks the member; the rest is read like quick add (dates, times, !1).
+function readAssign() {
+  const raw = $('#assignText').value;
+  let who = $('#assignWho').value, text = raw;
+  const at = raw.match(/(^|\s)@([^\s@]+)/);
+  if (at) {
+    const q = at[2].toLowerCase();
+    const m = teamS.members.find(x => x.name.toLowerCase() === q) || teamS.members.find(x => x.name.toLowerCase().split(/\s+/).some(w => w.startsWith(q)));
+    if (m) { who = m.id; text = raw.replace(at[0], ' '); }
+  }
+  // Team cards don't repeat, so words like "monthly" or "every friday" stay in the title.
+  const opts = { weekStart: db.settings.weekStart };
+  const first = P.parse(text, opts);
+  const reps = (first.tokens || []).filter(t => t.kind === 'repeat');
+  if (!reps.length) return { r: first, who, text };
+  let masked = text;
+  for (const t of reps) masked = masked.slice(0, t.start) + ' '.repeat(t.end - t.start) + masked.slice(t.end);
+  const r = P.parse(masked, opts);
+  let title = '', last = 0;
+  for (const t of [...(r.tokens || [])].sort((a, b) => a.start - b.start)) { title += text.slice(last, t.start) + ' '; last = t.end; }
+  r.title = (title + text.slice(last)).replace(/\s+/g, ' ').trim();
+  return { r, who, text };
+}
+main.addEventListener('input', e => {
+  if (e.target.id !== 'assignText') return;
+  const { r, who } = readAssign();
+  const chips = [];
+  if (who) chips.push(`${ICON.team}${esc(memberName(who))}`);
+  if (r.due) chips.push(`${ICON.cal}${esc(dayLabel(r.due, { short: true }))}${r.time ? ' · ' + fmtTime(r.time) : ''}`);
+  if (r.prio) chips.push(esc(PRIO_NAME[r.prio]));
+  $('#assignChips').innerHTML = e.target.value.trim() ? chips.map(c => `<span class="tok ctx">${c}</span>`).join('') : '';
+});
+main.addEventListener('submit', async e => {
+  if (e.target.id !== 'assignForm') return;
+  e.preventDefault();
+  const { r, who, text } = readAssign();
+  const title = (r.title || text).trim();
+  if (!title) return $('#assignText').focus();
+  if (!who) { toast('Pick who the card is for, or type @name'); $('#assignWho').focus(); return; }
+  try {
+    setTeam(await teamCall('/api/team/assign', { title, due: r.due || '', time: r.time || '', prio: r.prio || 0, assignee: who }));
+    $('#assignText').value = ''; $('#assignChips').innerHTML = '';
+    toast(`Assigned to ${memberName(who)}`);
+  } catch (err) { toast(err.message); }
+  $('#assignText').focus();
+});
+main.addEventListener('click', e => {
+  const a = e.target.closest('[data-assign-to]');
+  if (a) { $('#assignWho').value = a.dataset.assignTo; $('#assignText').focus(); $('#assignForm').scrollIntoView({ block: 'nearest' }); return; }
+  const c = e.target.closest('[data-tid]');
+  if (c) openTeamCard(c.dataset.tid);
+});
+function openTeamCard(id) {
+  const t = teamS.tasks.find(x => x.id === id); if (!t) return;
+  tui.delArm = '';
+  $('#tcardBody').innerHTML = `<input type="hidden" id="tcId" value="${esc(t.id)}">
+    <label class="tf"><span>Title</span><input class="field" id="tcTitle" value="${esc(t.title)}" required maxlength="500" dir="auto"></label>
+    <label class="tf"><span>Assigned to</span><select class="field" id="tcWho">${teamS.members.map(m => `<option value="${esc(m.id)}"${m.id === t.assignee ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+    <div class="tf"><span>Due</span><div class="row2"><input type="date" class="field" id="tcDue" value="${esc(t.due)}"><input type="time" class="field" id="tcTime" value="${esc(t.time)}" style="width:130px" aria-label="Time"></div></div>
+    <div class="tf"><span>Priority</span><div class="seg" role="group" aria-label="Priority" id="tcPrio">${[1, 2, 3, 0].map(p => `<button type="button" data-p="${p}" aria-pressed="${t.prio === p}">${PRIO_NAME[p]}</button>`).join('')}</div></div>
+    <label class="tf"><span>Notes</span><textarea class="field" id="tcNotes" rows="4" dir="auto">${esc(t.notes)}</textarea></label>
+    <p class="hint">Status: <b>${esc(TSTAT.find(s => s[0] === t.status)[1])}</b>. ${esc(memberName(t.assignee))} moves it on their board.</p>
+    <div class="btn-row" style="margin-top:14px"><button type="button" class="btn danger" id="tcDel">${ICON.trash}Delete</button><span class="spacer"></span><button type="submit" class="btn primary">Save</button></div>`;
+  $('#tcardDlg').showModal();
+}
+$('#tcardBody').addEventListener('click', async e => {
+  const p = e.target.closest('#tcPrio [data-p]');
+  if (p) { $$('#tcPrio [data-p]').forEach(b => b.setAttribute('aria-pressed', String(b === p))); return; }
+  if (e.target.closest('#tcDel')) {
+    const b = $('#tcDel');
+    if (tui.delArm !== 'card') { tui.delArm = 'card'; b.textContent = 'Click again to delete'; return; }
+    try { setTeam(await teamCall('/api/team/delete', { id: $('#tcId').value })); $('#tcardDlg').close(); toast('Team card deleted'); } catch (err) { toast(err.message); }
+  }
+});
+$('#tcardForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const prio = +($('#tcPrio [aria-pressed="true"]')?.dataset.p || 0);
+  try {
+    setTeam(await teamCall('/api/team/update', { id: $('#tcId').value, title: $('#tcTitle').value, assignee: $('#tcWho').value, due: $('#tcDue').value, time: $('#tcTime').value, prio, notes: $('#tcNotes').value }));
+    $('#tcardDlg').close(); toast('Saved');
+  } catch (err) { toast(err.message); }
+});
+// The leader's view and the dialog refresh every few seconds; the app gets live updates from the server.
+setInterval(() => { if (ui.view === 'team' || $('#teamDlg').open) loadTeam(); }, 4000);
+setInterval(loadTeam, 30000);

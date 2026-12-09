@@ -68,14 +68,19 @@ function openStore() {
 // The login session is kept encrypted with Windows' data protection (safeStorage), in userData.
 const SESSION = path.join(app.getPath('userData'), 'team-session.json');
 const sessionStorage = {
+  mem: null,   // used instead of the file when Windows can't encrypt: the sign-in then lasts for this run only
   read() {
+    if (this.mem) return this.mem;
     try {
       const o = JSON.parse(fs.readFileSync(SESSION, 'utf8'));
       return safeStorage.isEncryptionAvailable() ? JSON.parse(safeStorage.decryptString(Buffer.from(o.v, 'base64'))) : {};
     } catch { return {}; }
   },
   write(all) {
-    if (!safeStorage.isEncryptionAvailable()) { log('team: Windows encryption unavailable, the sign-in is kept for this run only'); return; }
+    if (!safeStorage.isEncryptionAvailable()) {
+      if (!this.mem) log('team: Windows encryption unavailable, the sign-in is kept for this run only');
+      this.mem = all; return;
+    }
     try { fs.writeFileSync(SESSION, JSON.stringify({ v: safeStorage.encryptString(JSON.stringify(all)).toString('base64') })); } catch (e) { log(`team session: ${e.message}`); }
   },
   getItem(k) { return this.read()[k] ?? null; },
@@ -254,6 +259,8 @@ function createPin() {
   qa.loadURL(`${ORIGIN}/quickadd.html`);
   qa.on('blur', () => { if (qa.isVisible()) closeQuickAdd(); });
   for (const w of [pin, card, qa]) w.webContents.on('will-navigate', e => e.preventDefault());
+  // These live as long as Flow: Alt+F4 only hides them, so the alarms keep ticking (see windowsAlive).
+  for (const w of [pin, card, qa]) w.on('close', e => { if (quitting) return; e.preventDefault(); if (w === qa) closeQuickAdd(); else w.hide(); });
 }
 const workArea = () => screen.getDisplayNearestPoint(pin ? centerOf(pin.getBounds()) : screen.getCursorScreenPoint()).workArea;
 const centerOf = b => ({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) });
@@ -466,8 +473,10 @@ function overBubble(p) {
   if (cfg.side === 'right') return hover ? p.x >= cx - 30 : p.x >= cx + 37 - 27;
   return hover ? p.x <= cx + 30 : p.x <= cx - 37 + 27;
 }
+// While Flow quits, its windows are destroyed before the timers stop: touch them only while all are alive.
+const windowsAlive = () => !quitting && [board, pin, card, qa].every(w => w && !w.isDestroyed());
 function watchCursor() {
-  if (!pin || !pin.isVisible() || drag) return;
+  if (!windowsAlive() || !pin.isVisible() || drag) return;
   setHover(overBubble(screen.getCursorScreenPoint()));
 }
 function leave() {
@@ -531,6 +540,7 @@ function registerShortcut() {
 // ---------------------------------------------------------------- once a second: reminders, wrap-up, backups
 let tickN = 0;
 function tick() {
+  if (!windowsAlive()) return;
   try {
     store.expireWaiters();
     store.checkFile();
@@ -558,12 +568,14 @@ app.whenReady().then(() => {
   pin.webContents.once('did-finish-load', () => { if (cfg.pinOn) showPin(); updatePin(); });
   screen.on('display-metrics-changed', () => pin.isVisible() && placePin());
   screen.on('display-removed', () => pin.isVisible() && placePin());
-  setInterval(tick, 1000);
-  setInterval(watchCursor, 50);
+  timers.push(setInterval(tick, 1000), setInterval(watchCursor, 50));
   log(`started ${app.getVersion()}, data in ${store.dir}`);
   global.flowTest = { store, team, cfg, showCard, openQuickAdd, hideCard, reminders, tick, get cardMode() { return cardMode; }, windows: () => ({ board, pin, card, qa }) };
 });
 app.on('second-instance', () => showBoard());
-app.on('before-quit', () => { quitting = true; saveCfg(true); });
+const timers = [];
+function stopTimers() { quitting = true; timers.forEach(clearInterval); timers.length = 0; if (team) team.stop(); }
+app.on('before-quit', () => { stopTimers(); saveCfg(true); });
+app.on('will-quit', stopTimers);
 app.on('will-quit', () => globalShortcut.unregisterAll());
 app.on('window-all-closed', () => {});   // keep running in the tray

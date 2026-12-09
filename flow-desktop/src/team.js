@@ -63,10 +63,19 @@ function statusChanges(view, teamId, server) {
     if (!t.team || t.team.team !== teamId) continue;
     const r = byId.get(t.team.id);
     const s = statusOf(t, view.columns);
-    if (r && r.status !== s) out.push({ id: r.id, status: s });
+    // With a single working column the board can't show "in progress": don't undo the server's.
+    const same = r && (r.status === s || (s === 'todo' && r.status === 'doing' && workColumns(view) < 2));
+    if (r && !same) out.push({ id: r.id, status: s });
   }
   return out;
 }
+
+// The server no longer accepts this sign-in: the person must sign in again (not a network hiccup).
+const isAuthError = e => /JWT expired|Invalid Refresh Token|Refresh Token Not Found|Auth session missing|permission denied|not authenticated/i.test(String((e && e.message) || e));
+const workColumns = view => ((view && view.columns) || []).filter(c => !c.done).length;
+
+// The regular check, besides live updates: it also brings deletions, which aren't sent live.
+const POLL_MS = 30000;
 
 const cleanName = s => String(s || '').trim().slice(0, 60);
 const friendly = e => {
@@ -93,13 +102,19 @@ class Team {
     this.server = null;          // my assigned cards, as last fetched
     this.names = {};             // user id → name
     this.members = [];
-    this.all = [];               // leader: every card of the team
+    this.all = [];               // leader: the team's open cards and those done lately
     this.online = false;
     this.error = '';
     this.busy = false; this.again = false; this.timer = 0;
+    this.signedOut = false;      // this run only: never saved, so a bad morning doesn't stick
+    this.code = '';              // the leader's invite code, fetched once
     this.unsubscribe = null;
     // A save on the board only needs the server when a team card changed column.
-    store.onChange(() => { if (this.joined && this.server && statusChanges(store.view, this.cfg.teamId, this.server).length) this.soon(400); });
+    store.onChange(() => {
+      if (!this.joined || !this.server || store.ops.some(o => o.op === 'team')) return;
+      const id = this.cfg.teamId;
+      if (statusChanges(store.view, id, this.server).length || needsApply(store.view, id, this.server, this.names)) this.soon(400);
+    });
   }
 
   get joined() { return !!(this.cfg && this.cfg.teamId); }
@@ -108,12 +123,12 @@ class Team {
     if (!this.joined) return;
     try {
       this.backend = this.connect(this.cfg);
-      const uid = await this.backend.restore();
-      if (!uid) { this.error = 'Signed out of the team. Sign in again in Settings → Team.'; this.cfg.signedOut = true; this.notify(); return; }
-      this.listen();
+      const uid = await this.backend.restore();   // throws when offline: the session is kept and retried
+      if (!uid) return this.needSignIn();
     } catch (e) { this.fail(e); }
+    this.listen();
     this.soon(0);
-    this.poll = setInterval(() => this.soon(0), 60000);
+    this.poll = setInterval(() => this.soon(0), POLL_MS);
   }
   stop() { clearInterval(this.poll); clearTimeout(this.timer); if (this.unsubscribe) this.unsubscribe(); this.unsubscribe = null; }
 
@@ -122,7 +137,7 @@ class Team {
     try { this.unsubscribe = this.backend.subscribe(this.cfg.teamId, () => this.soon(300)); } catch (e) { this.log(`team live updates: ${e.message}`); }
   }
 
-  soon(ms) { if (!this.joined || !this.backend || this.cfg.signedOut) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.sync(), ms); }
+  soon(ms) { if (!this.joined || !this.backend || this.signedOut) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.sync(), ms); }
 
   /** One pass: fetch, update the board if needed, send status changes. */
   async sync() {
@@ -163,7 +178,13 @@ class Team {
     this.store.addOp({ op: 'team', team, tasks, left });
   }
 
+  needSignIn() {
+    this.signedOut = true; this.online = false;
+    this.error = 'Your team sign-in has expired. Sign in again in Settings → Team.';
+    this.notify();
+  }
   fail(e) {
+    if (isAuthError(e)) { this.log(`team: ${e && e.message}`); return this.needSignIn(); }
     const msg = friendly(e);
     if (msg !== this.error) this.log(`team: ${e && e.message}`);
     this.online = false; this.error = msg; this.notify();
@@ -182,7 +203,7 @@ class Team {
     return this.enter({ url: c.url, key: c.key }, b => b.joinTeam(c.code, cleanName(name)), { name, email, password });
   }
   async enter(server, act, { name, email, password }) {
-    if (this.joined && !this.cfg.signedOut) throw new Error('Flow is already in a team. Leave it first.');
+    if (this.joined) throw new Error('Flow is already in a team. Leave it first.');
     if (!cleanName(name)) throw new Error('Enter your name, as your team will see it.');
     if (!/^\S+@\S+\.\S+$/.test(String(email || '').trim())) throw new Error('Enter your email address.');
     if (String(password || '').length < 8) throw new Error('Use a password of at least 8 characters.');
@@ -193,10 +214,11 @@ class Team {
       this.stop();
       this.backend = b;
       this.cfg = { ...server, teamId: r.team_id, teamName: r.team_name, role: r.role, userId, name: cleanName(name) };
+      this.code = r.invite_code || ''; this.signedOut = false;
       this.save(this.cfg);
       this.online = true; this.error = ''; this.server = []; this.all = [];
       this.listen();
-      this.poll = setInterval(() => this.soon(0), 60000);
+      this.poll = setInterval(() => this.soon(0), POLL_MS);
       await this.sync();
       return this.status();
     } catch (e) {
@@ -206,8 +228,15 @@ class Team {
   async signInAgain({ email, password }) {
     if (!this.joined) throw new Error('Not in a team');
     const b = this.connect(this.cfg);
-    try { await b.signIn(String(email || '').trim(), String(password || '')); } catch (e) { throw new Error(friendly(e)); }
-    this.backend = b; delete this.cfg.signedOut; this.save(this.cfg); this.error = '';
+    let uid;
+    try { uid = await b.signIn(String(email || '').trim(), String(password || '')); } catch (e) { throw new Error(friendly(e)); }
+    if (uid !== this.cfg.userId) {
+      try { await b.signOut(); } catch {}
+      throw new Error('That’s a different account. Use the email you joined the team with.');
+    }
+    this.stop();
+    this.backend = b; this.signedOut = false; this.error = ''; this.code = '';
+    this.poll = setInterval(() => this.soon(0), POLL_MS);
     this.listen(); this.soon(0);
     return this.status();
   }
@@ -215,7 +244,12 @@ class Team {
     if (!this.joined) return this.status();
     const { teamId, userId, role } = this.cfg;
     if (role === 'leader') throw new Error('The team leader can’t leave the team. Remove the members first, or keep the team.');
-    try { if (this.backend && !this.cfg.signedOut) await this.backend.leave(teamId, userId); } catch (e) { this.log(`team leave: ${e.message}`); }
+    // Tell the server, or the leader would go on assigning cards to someone who left. (Signed out and
+    // unable to sign in again, the person can still leave this PC's side; the leader can remove them.)
+    if (this.backend && !this.signedOut) {
+      try { await this.backend.leave(teamId, userId); }
+      catch (e) { if (isAuthError(e)) this.needSignIn(); else throw new Error(`${friendly(e)} You’re still in the team.`); }
+    }
     return this.removed(true);
   }
   /** Out of the team (left, or removed by the leader): its cards leave the board. */
@@ -225,7 +259,7 @@ class Team {
     try { if (this.backend) await this.backend.signOut(); } catch {}
     this.stop();
     this.cfg = null; this.save(null); this.backend = null;
-    this.server = null; this.all = []; this.members = [];
+    this.server = null; this.all = []; this.members = []; this.code = ''; this.signedOut = false;
     this.error = byMe ? '' : 'You’re no longer in the team.';
     this.notify();
     return this.status();
@@ -267,7 +301,7 @@ class Team {
   }
   async newCode() {
     this.leaderOnly();
-    try { await this.backend.newInviteCode(this.cfg.teamId); } catch (e) { throw new Error(friendly(e)); }
+    try { this.code = await this.backend.newInviteCode(this.cfg.teamId) || ''; } catch (e) { throw new Error(friendly(e)); }
     return this.status();
   }
 
@@ -275,18 +309,19 @@ class Team {
   async status() {
     if (!this.joined) return { joined: false, error: this.error };
     const s = {
-      joined: true, role: this.cfg.role, teamName: this.cfg.teamName, name: this.cfg.name, userId: this.cfg.userId,
-      online: this.online, error: this.error, signedOut: !!this.cfg.signedOut,
+      joined: true, teamId: this.cfg.teamId, role: this.cfg.role, teamName: this.cfg.teamName, name: this.cfg.name, userId: this.cfg.userId,
+      online: this.online, error: this.error, signedOut: this.signedOut,
       members: this.members.map(m => ({ id: m.user_id, name: m.name, role: m.role })),
     };
     if (this.cfg.role === 'leader') {
       s.tasks = this.all.map(r => ({ id: r.id, assignee: r.assignee, title: r.title, notes: r.notes || '', due: r.due || '', time: r.time || '', prio: +r.prio || 0, status: r.status, doneAt: r.done_at || null }));
-      if (this.backend && !this.cfg.signedOut) {
-        try { const c = await this.backend.inviteCode(this.cfg.teamId); if (c) s.code = encodeCode({ url: this.cfg.url, key: this.cfg.key, code: c }); } catch {}
+      if (!this.code && this.backend && !this.signedOut) {
+        try { this.code = await this.backend.inviteCode(this.cfg.teamId) || ''; } catch {}
       }
+      if (this.code) s.code = encodeCode({ url: this.cfg.url, key: this.cfg.key, code: this.code });
     }
     return s;
   }
 }
 
-module.exports = { Team, encodeCode, decodeCode, statusOf, needsApply, statusChanges, friendly };
+module.exports = { Team, encodeCode, decodeCode, statusOf, needsApply, statusChanges, friendly, isAuthError };

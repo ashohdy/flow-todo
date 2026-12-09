@@ -224,6 +224,7 @@ class Store {
         for (const r of routines) {
           if (!r || !r.on || !/^\d\d:\d\d$/.test(r.time || '') || !(r.days || []).includes(d.getDay())) continue;
           const at = ms(`${day}T${r.time}`);
+          if (+r.since && at < Math.floor(r.since / 60000) * 60000) continue;   // before it was added or retimed
           if (at > from && at <= to) out.push({ key: `routine|${r.id}|${day}|${r.time}`, kind: 'routine', id: String(r.id), title: String(r.label || 'Alarm'), due: day, time: r.time, at });
         }
       }

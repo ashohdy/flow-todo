@@ -37,6 +37,7 @@ before(async () => {
   assert.match(code, /^[0-9A-F]{12}$/);
   await as(OMAR, `select join_team($1, 'Omar')`, [code.toLowerCase()]);
   await as(SARA, `select join_team($1, 'Sara')`, [code]);
+  await assert.rejects(as(EVE, `select create_team('Mine', 'Eve')`), /already has a team/, 'one team per project');
 });
 
 test('leader assigns; each member sees only their own cards', async () => {

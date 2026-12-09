@@ -255,6 +255,10 @@ A team leader assigns cards to team members, and each member's cards appear on t
 **How it stays in step.** Flow compares instead of replaying a log, so being offline, an undo on the board or a missed live update all fix themselves:
 - **Server to board:** when the member's assigned cards differ from the team cards in `tasks.json`, the app queues one `{op:'team'}` for the board to apply (add, update, remove).
 - **Board to server:** when a team card's column means a different status than the server has, the app sends it.
-- **When it checks:** on live updates from the server, every 60 seconds, and when a team card changes column.
-- **Leaving:** the leader can't leave their own team.
+- **When it checks:** on live updates from the server (new and changed rows only), every 30 seconds, and when a team card changes column or the board falls out of step. Deletions arrive with the 30-second check: Supabase can't filter or RLS-check live DELETE events, so Flow doesn't listen for them.
+- **Signed out:** only when the server refuses the saved sign-in. Starting offline is not signed out. The state lasts for the run and is never saved. Signing in again must use the account that joined.
+- **Reading:** a member's cards are read in pages with no cap, because a card missing from the list would be taken off their board. The leader's Team view reads open cards plus those done in the last 14 days.
+- **Locked cards:** a team card is read-only only while this PC is in that card's team.
+- **One team per project,** enforced by `create_team`. The Join form shows the server a team code points to, with a warning when it isn't `*.supabase.co`.
+- **Leaving:** the leader can't leave their own team. A member who can't reach the server stays in the team. Removing a member, or a member leaving, deletes their cards on the server; the Remove and Leave buttons say so.
 - **Code:** `src/team.js`, `src/team-supabase.js`, `supabase/schema.sql`, with tests in `test/team.test.mjs`, `test/schema.test.mjs` and `test/e2e-team.mjs`.

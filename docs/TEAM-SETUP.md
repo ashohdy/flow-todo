@@ -49,13 +49,15 @@ They use the same email and password to sign in again on another PC.
 - **Leader:** the **Team** tab shows each member's cards as *To do / In progress / Done*. To assign, type in the box at the top, e.g. `Prepare report friday 10am !1 @omar`, or pick the person from the list. Click a card to edit, reassign or delete it.
 - **Member:** assigned cards arrive in your first column with a *From ‹leader›* tag. Move them between columns and finish them, and your leader sees the progress. Alarms, subtasks and the focus timer on them stay on your PC.
 - **New code:** in Team settings, **New code** stops the old code from working. People already in the team stay.
-- **Removing someone:** in Team settings, **Remove** next to their name. Their team cards leave their board.
+- **Removing someone:** in Team settings, **Remove** next to their name. Their team cards leave their board and are deleted from the team, done ones included. (The same happens when a member leaves.)
 
 ### Good to know
 
 - Free Supabase projects are paused after about a week with no activity. If Flow says it can't reach the team server after a long break, open your project on supabase.com and press **Restore**.
 - The team's card titles and notes are stored in your Supabase project. Members' own (non-team) cards never leave their PCs.
 - Each person's sign-in is saved on their PC, encrypted by Windows.
+- One Supabase project holds one team. For a second team, make a second project.
+- When someone joins, Flow shows which server the team code points to. If it isn't a `….supabase.co` address, Flow warns them first.
 
 ---
 
@@ -108,12 +110,14 @@ They use the same email and password to sign in again on another PC.
 - **القائد:** تبويب **Team** بيعرض كروت كل عضو: *To do / In progress / Done*. عشان توزّع مهمة اكتب في الخانة اللي فوق، مثلاً `Prepare report friday 10am !1 @omar`، أو اختار الشخص من القائمة. دوس على أي كارت عشان تعدّله أو تنقله لحد تاني أو تمسحه.
 - **العضو:** الكروت بتوصلك في أول عمود وعليها *From ‹اسم القائد›*. حرّكها بين الأعمدة وخلّصها، والقائد بيشوف التقدم. المنبهات والمهام الفرعية ومؤقت التركيز عليها بتفضل على جهازك.
 - **كود جديد:** من إعدادات الفريق، **New code** بيوقف الكود القديم. اللي في الفريق بيفضلوا فيه.
-- **شيل حد من الفريق:** من إعدادات الفريق دوس **Remove** جنب اسمه. كروت الفريق هتتشال من لوحته.
+- **شيل حد من الفريق:** من إعدادات الفريق دوس **Remove** جنب اسمه. كروت الفريق هتتشال من لوحته وهتتمسح من الفريق، حتى اللي خلصت. (ونفس الكلام لو العضو خرج من الفريق بنفسه.)
 
 ### معلومات مهمة
 
 - مشاريع Supabase المجانية بتتوقف لو فضلت حوالي أسبوع من غير استخدام. لو Flow قال إنه مش قادر يوصل لسيرفر الفريق بعد فترة طويلة، افتح مشروعك على supabase.com ودوس **Restore**.
 - عناوين وملاحظات كروت الفريق متخزنة في مشروع Supabase بتاعك. كروت الأعضاء الشخصية (مش كروت الفريق) عمرها ما بتخرج من أجهزتهم.
 - تسجيل دخول كل واحد متخزن على جهازه ومتشفّر بتشفير ويندوز.
+- كل مشروع Supabase فيه فريق واحد بس. لو عايز فريق تاني، اعمل مشروع تاني.
+- لما حد ينضم، Flow بيوريه السيرفر اللي كود الفريق بيشاور عليه. لو مش عنوان `….supabase.co`، Flow بينبهه الأول.
 
 </div>

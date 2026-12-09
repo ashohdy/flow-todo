@@ -1,5 +1,5 @@
 // Builds app/Flow.html (the board) from board/head.html + board/body.html with the quick-add parser
-// (board/parse.html) inlined, and app/parse.js (the same parser, for the pin's quick-add box).
+// (board/parse.html) and the team UI (board/team.js) inlined, and app/parse.js (the same parser, for the pin's quick-add box).
 // Then checks that every script in them parses.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -10,8 +10,8 @@ const read = p => readFileSync(at(p), 'utf8').replace(/\r\n/g, '\n');
 
 const parseBlock = read('board/parse.html').trim();
 const body = read('board/body.html');
-if (!body.includes('<!--FLOW-PARSE-->')) throw new Error('board/body.html lost its <!--FLOW-PARSE--> marker');
-const html = read('board/head.html') + body.replace('<!--FLOW-PARSE-->', () => parseBlock);
+for (const m of ['<!--FLOW-PARSE-->', '/*FLOW-TEAM*/']) if (!body.includes(m)) throw new Error(`board/body.html lost its ${m} marker`);
+const html = read('board/head.html') + body.replace('<!--FLOW-PARSE-->', () => parseBlock).replace('/*FLOW-TEAM*/', () => read('board/team.js').trimEnd());
 writeFileSync(at('app/Flow.html'), html, { encoding: 'utf8' });
 
 const src = parseBlock.slice(parseBlock.indexOf('/*PARSE-START*/'), parseBlock.indexOf('/*PARSE-END*/') + 13);

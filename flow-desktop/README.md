@@ -23,7 +23,7 @@ npm run dist       # build dist/Flow-Setup-<version>.exe
 
 | Path | What it is |
 |---|---|
-| `board/` | The board's source: `head.html` (styles), `body.html` (markup and script), `parse.html` (quick-add parser). Edit these files. |
+| `board/` | The board's source: `head.html` (styles), `body.html` (markup and script), `team.js` (the team UI, inlined into `body.html`'s script), `parse.html` (quick-add parser). Edit these files. |
 | `app/Flow.html`, `app/parse.js` | Built from `board/` by `npm run board`. Don't edit them by hand. |
 | `app/pin.*`, `app/card.*`, `app/quickadd.*`, `app/ui.css` | The pin, the card beside it, and the quick-add box |
 | `src/main.js` | The program: windows, tray, shortcut, reminders, the `flow://` address the board talks to |

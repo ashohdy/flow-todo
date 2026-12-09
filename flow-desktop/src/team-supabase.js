@@ -4,6 +4,16 @@ const { createClient } = require('@supabase/supabase-js');
 
 const TASK_COLS = 'id,team_id,assignee,title,notes,due,time,prio,status,created_by,created_at,updated_at,done_at';
 const must = ({ data, error }) => { if (error) throw new Error(error.message || String(error)); return data; };
+const PAGE = 1000;   // Supabase sends at most 1000 rows per request: read on until a short page
+async function everyRow(query) {
+  const out = [];
+  for (let i = 0; ; i += PAGE) {
+    const rows = must(await query().range(i, i + PAGE - 1));
+    out.push(...rows);
+    if (rows.length < PAGE) return out;
+  }
+}
+const LEADER_DONE_DAYS = 14;   // the Team view shows open cards and those finished in the last two weeks
 
 /**
  * @param {{url: string, key: string}} server
@@ -23,12 +33,18 @@ function supabaseBackend({ url, key }, storage) {
       if (!/Invalid login credentials/i.test(a.error.message)) throw new Error(a.error.message);
       const b = await sb.auth.signUp({ email, password });
       if (b.error) throw new Error(/already registered/i.test(b.error.message) ? 'Invalid login credentials' : b.error.message);
+      // With "Confirm email" on, signing up an email that already exists returns a user with no identities.
+      if (!b.data.session && b.data.user && (b.data.user.identities || []).length === 0) throw new Error('Invalid login credentials');
       if (!b.data.session) throw new Error('Email not confirmed');
       return (uid = b.data.user.id);
     },
+    /** The saved sign-in's user id, or null when there is none or the server refused it. Throws when offline. */
     async restore() {
-      const { data } = await sb.auth.getSession();
-      return (uid = data.session ? data.session.user.id : null);
+      const { data, error } = await sb.auth.getSession();
+      if (data.session) return (uid = data.session.user.id);
+      // A refresh that failed for want of a network keeps the saved session: say so instead of "signed out".
+      if (error && (error.name === 'AuthRetryableFetchError' || error.status === 0 || /fetch|network/i.test(error.message))) throw new Error('fetch failed');
+      return (uid = null);
     },
     async signOut() { await sb.auth.signOut({ scope: 'local' }); },
     createTeam: async (team, name) => must(await sb.rpc('create_team', { p_team: team, p_name: name })),
@@ -36,19 +52,26 @@ function supabaseBackend({ url, key }, storage) {
     inviteCode: async teamId => must(await sb.rpc('invite_code', { p_team: teamId })),
     newInviteCode: async teamId => must(await sb.rpc('new_invite_code', { p_team: teamId })),
     members: async teamId => must(await sb.from('members').select('user_id,name,role').eq('team_id', teamId).order('joined_at')),
-    myTasks: async teamId => must(await sb.from('team_tasks').select(TASK_COLS).eq('team_id', teamId).eq('assignee', uid).order('created_at', { ascending: false }).limit(500)),
-    teamTasks: async teamId => must(await sb.from('team_tasks').select(TASK_COLS).eq('team_id', teamId).order('created_at', { ascending: false }).limit(1000)),
+    // All of them: a card missing from this list would be taken off the member's board.
+    myTasks: teamId => everyRow(() => sb.from('team_tasks').select(TASK_COLS).eq('team_id', teamId).eq('assignee', uid).order('created_at', { ascending: false }).order('id')),
+    teamTasks: teamId => {
+      const since = new Date(Date.now() - LEADER_DONE_DAYS * 86400000).toISOString();
+      return everyRow(() => sb.from('team_tasks').select(TASK_COLS).eq('team_id', teamId).or(`status.neq.done,done_at.gte."${since}"`).order('created_at', { ascending: false }).order('id'));
+    },
     insertTask: async row => must(await sb.from('team_tasks').insert(row)),
     updateTask: async (id, fields) => must(await sb.from('team_tasks').update(fields).eq('id', id)),
     deleteTask: async id => must(await sb.from('team_tasks').delete().eq('id', id)),
     setStatus: async (id, status) => must(await sb.rpc('set_task_status', { p_id: id, p_status: status })),
     leave: async (teamId, userId) => must(await sb.from('members').delete().eq('team_id', teamId).eq('user_id', userId)),
     /** Calls back on any change to the team's cards or members (the server only sends what this user may see). */
+    // New and changed rows only. Supabase can neither filter nor RLS-check DELETE events, so listening
+    // for them would bring every team's deletions on the project; Team's regular check picks those up.
     subscribe(teamId, cb) {
-      const ch = sb.channel(`flow-team-${teamId}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'team_tasks', filter: `team_id=eq.${teamId}` }, () => cb())
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'members', filter: `team_id=eq.${teamId}` }, () => cb())
-        .subscribe(status => { if (status === 'SUBSCRIBED') cb(); });
+      let ch = sb.channel(`flow-team-${teamId}`);
+      for (const table of ['team_tasks', 'members']) for (const event of ['INSERT', 'UPDATE']) {
+        ch = ch.on('postgres_changes', { event, schema: 'public', table, filter: `team_id=eq.${teamId}` }, () => cb());
+      }
+      ch.subscribe(status => { if (status === 'SUBSCRIBED') cb(); });
       return () => { sb.removeChannel(ch); };
     },
   };

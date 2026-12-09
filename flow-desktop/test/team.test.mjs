@@ -160,3 +160,91 @@ test('removed by the leader: the team cards leave the board and Flow leaves the 
   await assert.rejects(M.team.join({ code, name: 'Omar', email: 'o@example.com', password: 'secret123' }), /isn't valid/);
   await assert.rejects(M.team.join({ code, name: 'Omar', email: 'o@example.com', password: 'wrongpass1' }), /don’t match/);
 });
+
+// A fresh Flow start on the same PC: a new Team over the saved settings, with the given server.
+function restart(x, backend) {
+  const saved = x.cfg();
+  const team = new Team({ store: x.store, connect: () => backend, load: () => saved, save: () => assert.fail('nothing to save') });
+  teams.push(team);
+  return team;
+}
+async function pair() {
+  const server = path.join(tmp(), 'server.json');
+  const L = install(server), M = install(server);
+  const { code } = await L.team.create({ url: 'https://x.supabase.co', key: 'k', teamName: 'Ops', name: 'Mona', email: 'm@example.com', password: 'secret123' });
+  await M.team.join({ code, name: 'Omar', email: 'o@example.com', password: 'secret123' });
+  await L.team.sync();
+  return { server, L, M };
+}
+
+test('starting offline keeps the sign-in; a refused sign-in asks for it again, this run only', async () => {
+  const { server, M } = await pair();
+  const offline = { ...fakeBackend(server), restore: async () => { throw new Error('fetch failed'); }, subscribe: () => () => {} };
+  const t1 = restart(M, offline);
+  await t1.start(); t1.stop();
+  let st = await t1.status();
+  assert.equal(st.signedOut, false, 'offline is not signed out');
+  assert.match(st.error, /Can’t reach the team server/);
+
+  const expired = { ...fakeBackend(server), myTasks: async () => { throw new Error('JWT expired'); } };
+  await expired.signIn('o@example.com', 'secret123');
+  const t2 = restart(M, expired);
+  await t2.start(); t2.stop();
+  await t2.sync();
+  st = await t2.status();
+  assert.equal(st.signedOut, true);
+  assert.match(st.error, /Sign in again/);
+  assert.equal(M.cfg().signedOut, undefined, 'never saved in the settings');
+});
+
+test('signing in again must use the account that joined', async () => {
+  const { server, M } = await pair();
+  const t = restart(M, fakeBackend(server));
+  await t.start(); t.stop();
+  assert.equal((await t.status()).signedOut, true, 'no saved sign-in');
+  t.connect = () => fakeBackend(server);
+  await assert.rejects(t.signInAgain({ email: 'someone@example.com', password: 'secret123' }), /different account/);
+  assert.equal((await t.status()).joined, true, 'still in the team');
+  const st = await t.signInAgain({ email: 'o@example.com', password: 'secret123' });
+  t.stop();
+  assert.equal(st.signedOut, false);
+  assert.equal(st.error, '');
+});
+
+test('a board with one working column doesn’t undo the server’s “in progress”', () => {
+  const cols = [{ id: 'todo', name: 'To Do' }, { id: 'done', name: 'Done', done: true }];
+  const card = { id: 'x', col: 'todo', team: { id: 's1', team: 'T' } };
+  const view = { columns: cols, tasks: [card] };
+  assert.deepEqual(statusChanges(view, 'T', [{ id: 's1', status: 'doing' }]), []);
+  assert.deepEqual(statusChanges(view, 'T', [{ id: 's1', status: 'done' }]), [{ id: 's1', status: 'todo' }], 'moved back out of Done');
+  assert.deepEqual(statusChanges({ columns: COLS, tasks: [card] }, 'T', [{ id: 's1', status: 'doing' }]), [{ id: 's1', status: 'todo' }], 'two work columns: it was moved back');
+});
+
+test('the leader’s invite code is fetched once, and follows a new code', async () => {
+  const { L } = await pair();
+  let calls = 0;
+  const real = L.team.backend.inviteCode;
+  L.team.backend.inviteCode = async t => { calls++; return real(t); };
+  const a = (await L.team.status()).code;
+  await L.team.status();
+  assert.equal(calls, 0, 'known since the team was made');
+  await L.team.newCode();
+  const b = (await L.team.status()).code;
+  assert.notEqual(a, b);
+  assert.equal(calls, 0);
+  L.team.code = '';
+  assert.equal((await L.team.status()).code, b);
+  assert.equal(calls, 1);
+});
+
+test('leaving while offline keeps you in the team, on both sides', async () => {
+  const { L, M } = await pair();
+  const real = M.team.backend.leave;
+  M.team.backend.leave = async () => { throw new Error('fetch failed'); };
+  await assert.rejects(M.team.leave(), /Can’t reach the team server.*still in the team/s);
+  assert.equal((await M.team.status()).joined, true);
+  M.team.backend.leave = real;
+  await M.team.leave();
+  await L.team.sync();
+  assert.deepEqual((await L.team.status()).members.map(m => m.name), ['Mona']);
+});
