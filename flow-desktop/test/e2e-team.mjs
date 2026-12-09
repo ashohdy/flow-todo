@@ -77,8 +77,9 @@ try {
 
   await step('the card appears on the member’s board, locked except for moving', async () => {
     await M.board.waitForSelector('.card:has-text("Prepare report") .pill.from:has-text("Mona")', { timeout: 10000 });
+    await until(() => tasksOf(M).some(x => x.title === 'Prepare report'), 'saved in the member’s tasks.json');
     const t = tasksOf(M).find(x => x.title === 'Prepare report');
-    assert.ok(t && t.team && t.prio === 1 && t.time === '10:00', 'saved in the member’s tasks.json');
+    assert.ok(t.team && t.prio === 1 && t.time === '10:00', 'saved with its team, priority and time');
     await M.board.click('.card:has-text("Prepare report") .body');
     await M.board.waitForSelector('#panel .p-team');
     assert.equal(await M.board.getAttribute('#panel [data-f="title"]', 'readonly'), '');
@@ -103,10 +104,35 @@ try {
     await L.board.fill('#tcTitle', 'Prepare the report');
     await L.board.click('#tcardForm [type=submit]');
     await M.board.waitForSelector('.card:has-text("Prepare the report")', { timeout: 12000 });
+    await until(() => ['Prepare the report', 'Monthly call with the supplier'].every(n => tasksOf(M).some(x => x.title === n)), 'both cards saved');
     assert.equal(tasksOf(M).find(x => x.title === 'Prepare the report').col !== tasksOf(M).find(x => x.title === 'Monthly call with the supplier').col, true, 'member’s column kept');
     await L.board.click('.tcard:has-text("Monthly call with the supplier")');
     await L.board.click('#tcDel'); await L.board.click('#tcDel');
     await until(async () => !(await M.board.locator('.card:has-text("Monthly call with the supplier")').count()), 'card removed from the member’s board');
+  });
+
+  await step('the member signs out and back in; their cards follow', async () => {
+    await M.board.click('#settingsBtn');
+    await M.board.click('[data-team="dlg"]');
+    await M.board.click('[data-tact="logout"]');
+    await M.board.waitForSelector('#teamBody [data-tmode="signin"][aria-pressed="true"]', { timeout: 8000 });
+    await until(() => !tasksOf(M).some(t => t.team), 'team cards off this PC');
+    await L.board.waitForSelector('.trow:has-text("Omar")', { timeout: 5000 });   // still in the team
+    await M.board.fill('#tCode', code);
+    await M.board.fill('#tEmail', 'omar@example.com');
+    await M.board.fill('#tPass', 'wrongpass1');
+    await M.board.click('#teamForm [type=submit]');
+    await M.board.waitForSelector('#teamBody .t-err:has-text("match")', { timeout: 8000 });
+    // The browser logs that refused request as a console error: expected here, once.
+    const bad = e => /^member: .*status of 400/.test(e);
+    await until(() => errors.some(bad), 'the refused sign-in logged');
+    errors.splice(errors.findIndex(bad), 1);
+    await M.board.fill('#tPass', 'secret123');
+    await M.board.click('#teamForm [type=submit]');
+    await M.board.waitForSelector('#teamBody:has-text("You’re a member")', { timeout: 10000 });
+    await M.board.screenshot({ path: path.join(shots, 'team-signed-in.png') });
+    await M.board.keyboard.press('Escape');
+    await M.board.waitForSelector('.card:has-text("Prepare the report") .pill.from', { timeout: 12000 });
   });
 
   await step('the member leaves; team cards leave their board', async () => {

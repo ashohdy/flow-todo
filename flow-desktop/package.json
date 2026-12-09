@@ -1,7 +1,7 @@
 {
   "name": "flow-desktop",
   "productName": "Flow",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Flow: a kanban to-do board with a floating pin",
   "author": "Flow",
   "license": "UNLICENSED",

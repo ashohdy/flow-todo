@@ -16,15 +16,20 @@ function fakeBackend(file) {
   const change = fn => { const s = read(); const r = fn(s); write(s); return r; };
 
   return {
-    async signIn(email, password) {
+    async signIn(email, password, { create = true } = {}) {
       return change(s => {
         let u = s.users.find(x => x.email === email.toLowerCase());
         if (u && u.password !== password) throw new Error('Invalid login credentials');
+        if (!u && !create) throw new Error('Invalid login credentials');
         if (!u) s.users.push(u = { id: id(), email: email.toLowerCase(), password });
         return (uid = u.id);
       });
     },
     async restore() { return uid; },
+    async membership() {
+      const s = read(), m = s.members.find(x => x.user_id === me());
+      return m ? { team_id: m.team_id, team_name: s.teams.find(t => t.id === m.team_id).name, role: m.role, name: m.name } : null;
+    },
     async signOut() { uid = null; },
     async createTeam(team, name) {
       return change(s => {

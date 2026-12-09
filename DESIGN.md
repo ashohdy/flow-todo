@@ -256,7 +256,8 @@ A team leader assigns cards to team members, and each member's cards appear on t
 - **Server to board:** when the member's assigned cards differ from the team cards in `tasks.json`, the app queues one `{op:'team'}` for the board to apply (add, update, remove).
 - **Board to server:** when a team card's column means a different status than the server has, the app sends it.
 - **When it checks:** on live updates from the server (new and changed rows only), every 30 seconds, and when a team card changes column or the board falls out of step. Deletions arrive with the 30-second check: Supabase can't filter or RLS-check live DELETE events, so Flow doesn't listen for them.
-- **Signed out:** only when the server refuses the saved sign-in. Starting offline is not signed out. The state lasts for the run and is never saved. Signing in again must use the account that joined.
+- **Sign in and sign out:** *Sign out* forgets the team on this PC and takes its cards off the board (an op with `why:'signedout'`), but keeps the membership on the server. *Sign in* takes a team code (only its server address is used, so an old code works) or the project URL and key, signs in without ever creating an account, and finds the account's team with `members` (one team per project).
+- **Signed out by the server:** only when the server refuses the saved sign-in. Starting offline is not signed out. The state lasts for the run and is never saved. Signing in again must use the account that joined.
 - **Reading:** a member's cards are read in pages with no cap, because a card missing from the list would be taken off their board. The leader's Team view reads open cards plus those done in the last 14 days.
 - **Locked cards:** a team card is read-only only while this PC is in that card's team.
 - **One team per project,** enforced by `create_team`. The Join form shows the server a team code points to, with a warning when it isn't `*.supabase.co`.

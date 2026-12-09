@@ -15,7 +15,7 @@ Flow برنامج مهام لـ Windows. مهامك بتكون على شكل ك�
 ### التحميل
 
 1. ادخل صفحة **[Releases](https://github.com/ashohdy/flow-todo/releases/latest)**.
-2. تحت **Assets** دوس على **`Flow-Setup-1.1.0.exe`** عشان يتحمّل (حوالي 117 ميجا).
+2. تحت **Assets** دوس على **`Flow-Setup-1.1.1.exe`** عشان يتحمّل (حوالي 117 ميجا).
 
 **المطلوب:** Windows 10 أو 11 (64-bit). مش محتاج تثبّت أي حاجة تانية.
 
@@ -79,6 +79,7 @@ Flow برنامج مهام لـ Windows. مهامك بتكون على شكل ك�
 
 - **القائد** بيعمل سيرفر مجاني للفريق مرة واحدة، على الإنترنت ومن غير ما ينزّل حاجة. الخطوات في [دليل إعداد الفريق](docs/TEAM-SETUP.md#arabic) (حوالي ٥ دقايق). بعدها يبعت **كود الفريق** للأعضاء.
 - **العضو:** **Settings ← Team ← Join a team**، يلصق الكود ويكتب اسمه وإيميله وباسورد.
+- **تسجيل الخروج والدخول:** **Settings ← Team ← Sign out** بيشيل كروت الفريق من الجهاز وإنت فاضل في الفريق. ترجع بـ **Sign in** بالكود وإيميلك والباسورد.
 - **توزيع مهمة:** القائد يفتح تبويب **Team** ويكتب مثلاً `Prepare report friday 10am !1 @omar`.
 - **عند العضو:** الكارت بيوصل في أول عمود وعليه اسم القائد. العضو يحرّكه ويخلّصه بس، والقائد هو اللي يعدّل العنوان والميعاد والأولوية أو يمسحه.
 
@@ -104,7 +105,7 @@ Flow is a to-do app for Windows. Your tasks are cards on a kanban board, and a s
 ### Download
 
 1. Go to **[Releases](https://github.com/ashohdy/flow-todo/releases/latest)**.
-2. Under **Assets**, click **`Flow-Setup-1.1.0.exe`** (about 117 MB).
+2. Under **Assets**, click **`Flow-Setup-1.1.1.exe`** (about 117 MB).
 
 **Requirements:** Windows 10 or 11 (64-bit). Nothing else to install.
 
@@ -166,6 +167,7 @@ A team leader assigns cards in Flow. They appear on each member's board, and the
 
 - **The leader** sets up a free team server once, online, with nothing to install. Follow the [team setup guide](docs/TEAM-SETUP.md) (about 5 minutes), then send the **team code** to the team.
 - **Members:** **Settings → Team → Join a team**, paste the code, and enter a name, email and password.
+- **Sign out and in:** **Settings → Team → Sign out** takes the team's cards off this PC while you stay in the team. **Sign in** with the code, your email and password brings them back, on this PC or another.
 - **Assigning:** the leader opens the **Team** tab and types e.g. `Prepare report friday 10am !1 @omar`.
 - **On the member's board:** the card arrives in the first column, tagged with the leader's name. Members move and finish it. Only the leader changes its title, date or priority, or deletes it.
 

@@ -74,6 +74,18 @@ function statusChanges(view, teamId, server) {
 const isAuthError = e => /JWT expired|Invalid Refresh Token|Refresh Token Not Found|Auth session missing|permission denied|not authenticated/i.test(String((e && e.message) || e));
 const workColumns = view => ((view && view.columns) || []).filter(c => !c.done).length;
 
+function projectAddress(url, key) {
+  url = String(url || '').trim().replace(/\/+$/, ''); key = String(key || '').trim();
+  if (!/^https:\/\/\S+$/.test(url)) throw new Error('The project URL starts with https:// (Supabase → Project Settings → API).');
+  if (!key) throw new Error('Paste the project’s public (anon) key.');
+  return { url, key };
+}
+function checkSignIn(team, email, password) {
+  if (team.joined) throw new Error('Flow is already in a team. Sign out or leave it first.');
+  if (!/^\S+@\S+\.\S+$/.test(String(email || '').trim())) throw new Error('Enter your email address.');
+  if (String(password || '').length < 8) throw new Error('Use a password of at least 8 characters.');
+}
+
 // The regular check, besides live updates: it also brings deletions, which aren't sent live.
 const POLL_MS = 30000;
 
@@ -172,10 +184,11 @@ class Team {
     }
   }
 
-  queueApply(left = false) {
+  /** @param {false|'left'|'removed'|'signedout'} why  set when the team's cards leave this board */
+  queueApply(why = false) {
     const team = { id: this.cfg.teamId, name: this.cfg.teamName };
-    const tasks = left ? [] : this.server.map(r => ({ id: r.id, status: r.status, ...boardFields(r, this.names) }));
-    this.store.addOp({ op: 'team', team, tasks, left });
+    const tasks = why ? [] : this.server.map(r => ({ id: r.id, status: r.status, ...boardFields(r, this.names) }));
+    this.store.addOp({ op: 'team', team, tasks, left: !!why, ...(why ? { why } : {}) });
   }
 
   needSignIn() {
@@ -192,38 +205,61 @@ class Team {
 
   // ---------------------------------------------------------------- joining
   async create({ url, key, teamName, name, email, password }) {
-    url = String(url || '').trim().replace(/\/+$/, ''); key = String(key || '').trim();
-    if (!/^https:\/\/\S+$/.test(url)) throw new Error('The project URL starts with https:// (Supabase → Project Settings → API).');
-    if (!key) throw new Error('Paste the project’s public (anon) key.');
+    const server = projectAddress(url, key);
     if (!cleanName(teamName)) throw new Error('Give the team a name.');
-    return this.enter({ url, key }, b => b.createTeam(cleanName(teamName), cleanName(name)), { name, email, password });
+    return this.enter(server, b => b.createTeam(cleanName(teamName), cleanName(name)), { name, email, password });
   }
   async join({ code, name, email, password }) {
     const c = decodeCode(code);
     return this.enter({ url: c.url, key: c.key }, b => b.joinTeam(c.code, cleanName(name)), { name, email, password });
   }
   async enter(server, act, { name, email, password }) {
-    if (this.joined) throw new Error('Flow is already in a team. Leave it first.');
+    checkSignIn(this, email, password);
     if (!cleanName(name)) throw new Error('Enter your name, as your team will see it.');
-    if (!/^\S+@\S+\.\S+$/.test(String(email || '').trim())) throw new Error('Enter your email address.');
-    if (String(password || '').length < 8) throw new Error('Use a password of at least 8 characters.');
     const b = this.connect(server);
     try {
       const userId = await b.signIn(String(email).trim(), String(password));
-      const r = await act(b);
-      this.stop();
-      this.backend = b;
-      this.cfg = { ...server, teamId: r.team_id, teamName: r.team_name, role: r.role, userId, name: cleanName(name) };
-      this.code = r.invite_code || ''; this.signedOut = false;
-      this.save(this.cfg);
-      this.online = true; this.error = ''; this.server = []; this.all = [];
-      this.listen();
-      this.poll = setInterval(() => this.soon(0), POLL_MS);
-      await this.sync();
-      return this.status();
+      const r = { name, ...(await act(b)) };
+      return await this.begin(b, server, userId, r);
     } catch (e) {
       throw new Error(friendly(e));
     }
+  }
+  /** Sign in to the team this account is already in (on a new PC, or after signing out). Needs a team
+   *  code (any, even an old one: it only gives the server) or the project's URL and key. */
+  async signIn({ code, url, key, email, password }) {
+    checkSignIn(this, email, password);
+    if (!String(code || '').trim() && !String(url || '').trim()) throw new Error('Paste a team code, or the project URL and key.');
+    const server = code ? (({ url, key }) => ({ url, key }))(decodeCode(code)) : projectAddress(url, key);
+    const b = this.connect(server);
+    let userId;
+    try { userId = await b.signIn(String(email).trim(), String(password), { create: false }); } catch (e) { throw new Error(friendly(e)); }
+    try {
+      const r = await b.membership();
+      if (!r) throw Object.assign(new Error('That account isn’t in a team on this server yet. Use Join a team, with the code from your team leader.'), { mine: true });
+      return await this.begin(b, server, userId, r);
+    } catch (e) {
+      try { await b.signOut(); } catch {}
+      throw new Error(e.mine ? e.message : friendly(e));
+    }
+  }
+  /** Signed in and in the team: remember it on this PC and start syncing. */
+  async begin(b, server, userId, r) {
+    this.stop();
+    this.backend = b;
+    this.cfg = { ...server, teamId: r.team_id, teamName: r.team_name, role: r.role, userId, name: cleanName(r.name || '') };
+    this.code = r.invite_code || ''; this.signedOut = false;
+    this.save(this.cfg);
+    this.online = true; this.error = ''; this.server = []; this.all = [];
+    this.listen();
+    this.poll = setInterval(() => this.soon(0), POLL_MS);
+    await this.sync();
+    return this.status();
+  }
+  /** Sign out on this PC: the team's cards leave this board, but you stay in the team. */
+  async signOut() {
+    if (!this.joined) return this.status();
+    return this.removed('signedout');
   }
   async signInAgain({ email, password }) {
     if (!this.joined) throw new Error('Not in a team');
@@ -250,17 +286,17 @@ class Team {
       try { await this.backend.leave(teamId, userId); }
       catch (e) { if (isAuthError(e)) this.needSignIn(); else throw new Error(`${friendly(e)} You’re still in the team.`); }
     }
-    return this.removed(true);
+    return this.removed('left');
   }
-  /** Out of the team (left, or removed by the leader): its cards leave the board. */
-  async removed(byMe = false) {
-    if (!byMe) this.log('team: no longer a member');
-    this.queueApply(true);
+  /** Off this PC's board: left, removed by the leader, or signed out. */
+  async removed(why = 'removed') {
+    if (why === 'removed') this.log('team: no longer a member');
+    this.queueApply(why);
     try { if (this.backend) await this.backend.signOut(); } catch {}
     this.stop();
     this.cfg = null; this.save(null); this.backend = null;
     this.server = null; this.all = []; this.members = []; this.code = ''; this.signedOut = false;
-    this.error = byMe ? '' : 'You’re no longer in the team.';
+    this.error = why === 'removed' ? 'You’re no longer in the team.' : '';
     this.notify();
     return this.status();
   }

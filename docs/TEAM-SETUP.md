@@ -25,7 +25,7 @@ This creates the team's tables and the rules the server enforces: members see on
 
 ### 3. Let people sign in straight away
 
-Open **Authentication** → **Sign In / Providers** → **Email**, turn off **Confirm email**, and save.
+Open **Authentication** → **Sign In / Providers**. Under **User Signups**, keep **Allow new users to sign up** on, turn off **Confirm email**, and save. (In some Supabase versions the switch is in the **Email** panel on that page instead.)
 
 If you leave it on, each person gets an email with a link the first time and must open it before Flow can sign them in.
 
@@ -42,7 +42,11 @@ If you leave it on, each person gets an email with a link the first time and mus
 
 Each member installs Flow, then opens **Settings → Team → Join or create a team… → Join a team**. They paste the team code and enter their name, email and a password.
 
-They use the same email and password to sign in again on another PC.
+### Sign in and sign out
+
+- **Sign out:** **Settings → Team → Sign out**. The team's cards leave this PC, but you stay in the team.
+- **Sign in** (after signing out, or on another PC): **Settings → Team → Join or create a team… → Sign in**. Paste any team code from your leader (an older code works too) and enter the email and password you joined with. Your team cards come back.
+- **Leaders** can sign in with the team code they sent, or open **No code? Use the project URL and key** and paste those from Supabase.
 
 ### Using it
 
@@ -86,7 +90,7 @@ They use the same email and password to sign in again on another PC.
 
 ### 3. خلّي الناس تدخل على طول
 
-افتح **Authentication** ← **Sign In / Providers** ← **Email**، اقفل **Confirm email**، واحفظ.
+افتح **Authentication** ← **Sign In / Providers**. تحت **User Signups** سيب **Allow new users to sign up** شغال، واقفل **Confirm email**، واحفظ. (في بعض نسخ Supabase الزرار ده بيكون جوه **Email** في نفس الصفحة.)
 
 لو سبته شغال، كل واحد هيوصله إيميل فيه لينك أول مرة، ولازم يفتحه قبل ما Flow يقدر يدخّله.
 
@@ -103,7 +107,11 @@ They use the same email and password to sign in again on another PC.
 
 كل عضو ينزّل Flow، ويفتح **Settings ← Team ← Join or create a team… ← Join a team**، ويلصق كود الفريق ويكتب اسمه وإيميله وباسورد.
 
-بنفس الإيميل والباسورد يقدر يدخل من أي جهاز تاني.
+### تسجيل الدخول والخروج
+
+- **تسجيل خروج:** **Settings ← Team ← Sign out**. كروت الفريق بتتشال من الجهاز ده، بس إنت بتفضل في الفريق.
+- **تسجيل دخول** (بعد الخروج، أو من جهاز تاني): **Settings ← Team ← Join or create a team… ← Sign in**. الصق أي كود فريق من القائد (حتى لو قديم) واكتب الإيميل والباسورد اللي انضميت بيهم. كروت الفريق هترجع.
+- **القائد** يقدر يدخل بكود الفريق اللي بعته، أو يفتح **No code? Use the project URL and key** ويلصق الـ URL والمفتاح من Supabase.
 
 ### الاستخدام
 

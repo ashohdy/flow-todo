@@ -101,7 +101,9 @@ function openTeam() {
 const TEAM_ROUTES = {
   'POST /api/team/create': b => team.create(b),
   'POST /api/team/join': b => team.join(b),
-  'POST /api/team/signin': b => team.signInAgain(b),
+  'POST /api/team/signin': b => team.signInAgain(b),      // the saved sign-in expired
+  'POST /api/team/login': b => team.signIn(b),             // a team this account is already in
+  'POST /api/team/logout': () => team.signOut(),
   'POST /api/team/leave': () => team.leave(),
   'POST /api/team/assign': b => team.assign(b),
   'POST /api/team/update': b => team.update(b),

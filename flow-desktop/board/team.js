@@ -39,17 +39,22 @@ function renderTeamDlg() {
   let h;
   if (!st.joined) {
     h = `<p class="hint">${st.error ? esc(st.error) + ' ' : ''}Your team leader assigns cards and they appear on your board. Your own cards stay private on this PC.</p>
-      <div class="seg" role="group" aria-label="Join or create" style="margin:12px 0 14px"><button type="button" data-tmode="join" aria-pressed="${tui.mode === 'join'}">Join a team</button><button type="button" data-tmode="create" aria-pressed="${tui.mode === 'create'}">Create a team</button></div>
-      <form id="teamForm" autocomplete="off">` + (tui.mode === 'join'
+      <div class="seg" role="group" aria-label="Sign in, join or create" style="margin:12px 0 14px">${[['signin', 'Sign in'], ['join', 'Join a team'], ['create', 'Create a team']].map(([k, l]) => `<button type="button" data-tmode="${k}" aria-pressed="${tui.mode === k}">${l}</button>`).join('')}</div>
+      <form id="teamForm" autocomplete="off">` + (tui.mode === 'signin'
+      ? `<p class="hint">Already in a team? Sign in with the email and password you joined with, and any team code from your leader.</p>
+        <label class="tf"><span>Team code</span><textarea class="field" id="tCode" rows="3" placeholder="FLOW-…" spellcheck="false"></textarea></label><div id="tCodeHost"></div>
+        <details class="t-alt"><summary>No code? Use the project URL and key (team leaders)</summary>
+          ${fld('tUrl', 'Project URL', 'placeholder="https://xxxx.supabase.co" spellcheck="false"')}${fld('tKey', 'Public (anon) key', 'spellcheck="false"')}</details>`
+      : tui.mode === 'join'
       ? `<label class="tf"><span>Team code</span><textarea class="field" id="tCode" rows="3" placeholder="FLOW-… (your team leader sends it)" spellcheck="false" required></textarea></label><div id="tCodeHost"></div>`
       : `<p class="hint">First set up the team server once (free, in your browser, about 5 minutes): <a href="${TEAM_GUIDE}" target="_blank" rel="noopener">step-by-step guide</a>.</p>
         ${fld('tUrl', 'Project URL', 'placeholder="https://xxxx.supabase.co" required spellcheck="false"')}
         ${fld('tKey', 'Public (anon) key', 'placeholder="From Project Settings → API" required spellcheck="false"')}
         ${fld('tTeam', 'Team name', 'placeholder="e.g. Ops team" required maxlength="80" dir="auto"')}`) +
-      `${fld('tName', 'Your name', 'required maxlength="60" dir="auto" placeholder="As your team will see it"')}
+      `${tui.mode === 'signin' ? '' : fld('tName', 'Your name', 'required maxlength="60" dir="auto" placeholder="As your team will see it"')}
       ${fld('tEmail', 'Email', 'type="email" required autocomplete="username"')}
-      ${fld('tPass', 'Password', 'type="password" required minlength="8" autocomplete="current-password" placeholder="New here? Choose one, 8+ characters"')}
-      ${err}${go(tui.mode === 'join' ? 'Join team' : 'Create team')}</form>`;
+      ${fld('tPass', 'Password', `type="password" required minlength="8" autocomplete="current-password"${tui.mode === 'signin' ? '' : ' placeholder="New here? Choose one, 8+ characters"'}`)}
+      ${err}${go(tui.mode === 'signin' ? 'Sign in' : tui.mode === 'join' ? 'Join team' : 'Create team')}</form>`;
   } else {
     const dot = `<span class="sync-dot${st.online ? '' : ' off'}"></span>`;
     h = `<div class="t-head">${ICON.team}<div><b dir="auto">${esc(st.teamName)}</b><small>${st.role === 'leader' ? 'You’re the team leader' : 'You’re a member'} · ${esc(st.name)}</small></div></div>
@@ -66,7 +71,8 @@ function renderTeamDlg() {
     h += `<h3>Members <span class="hint">${ms.length}</span></h3><ul class="mlist">${ms.map(m => `<li><span class="avatar">${esc((m.name || '?').slice(0, 1).toUpperCase())}</span><span dir="auto">${esc(m.name)}</span>${m.role === 'leader' ? '<small>leader</small>' : ''}${m.id === st.userId ? '<small>you</small>' : ''}
         ${st.role === 'leader' && m.role !== 'leader' ? `<button type="button" class="btn plain danger" data-tact="kick" data-uid="${esc(m.id)}">${tui.delArm === m.id ? 'Click again to remove' : 'Remove'}</button>` : ''}</li>`).join('')}</ul>
       ${st.role === 'leader' && tui.delArm && tui.delArm !== 'leave' ? `<p class="hint">Removing someone also deletes the cards assigned to them, done ones included.</p>` : ''}
-      ${err}${st.role === 'member' ? `<div class="btn-row"><button type="button" class="btn danger" data-tact="leave">${tui.delArm === 'leave' ? 'Click again to leave' : 'Leave team'}</button></div><p class="hint">Leaving removes the team’s cards from your board, and deletes them from the team too.</p>` : ''}`;
+      ${err}<div class="btn-row"><button type="button" class="btn" data-tact="logout">Sign out</button>${st.role === 'member' ? `<button type="button" class="btn danger" data-tact="leave">${tui.delArm === 'leave' ? 'Click again to leave' : 'Leave team'}</button>` : ''}</div>
+      <p class="hint">Signing out takes the team’s cards off this PC; you stay in the team, and they come back when you sign in.${st.role === 'member' ? ' Leaving also deletes them from the team.' : ''}</p>`;
   }
   $('#teamBody').innerHTML = h;
 }
@@ -83,6 +89,7 @@ $('#teamBody').addEventListener('click', async e => {
     if (a === 'newcode') { setTeam(await teamCall('/api/team/new-code')); tui.copied = false; toast('New team code made. The old one no longer works.'); }
     else if (a === 'kick') setTeam(await teamCall('/api/team/remove-member', { userId: b.dataset.uid }));
     else if (a === 'leave') { setTeam(await teamCall('/api/team/leave')); }
+    else if (a === 'logout') { setTeam(await teamCall('/api/team/logout')); tui.mode = 'signin'; }
   } catch (err) { tui.err = err.message; }
   renderTeamDlg();
 });
@@ -93,6 +100,7 @@ $('#teamBody').addEventListener('submit', async e => {
   const st = teamS || {};
   let path, body;
   if (st.joined) { path = '/api/team/signin'; body = { email: v('tEmail'), password: $('#tPass').value }; }
+  else if (tui.mode === 'signin') { path = '/api/team/login'; body = v('tCode') ? { code: v('tCode') } : { url: v('tUrl'), key: v('tKey') }; Object.assign(body, { email: v('tEmail'), password: $('#tPass').value }); }
   else if (tui.mode === 'join') { path = '/api/team/join'; body = { code: v('tCode'), name: v('tName'), email: v('tEmail'), password: $('#tPass').value }; }
   else { path = '/api/team/create'; body = { url: v('tUrl'), key: v('tKey'), teamName: v('tTeam'), name: v('tName'), email: v('tEmail'), password: $('#tPass').value }; }
   tui.busy = true; tui.err = '';
@@ -101,7 +109,7 @@ $('#teamBody').addEventListener('submit', async e => {
   try {
     const r = await teamCall(path, body);
     tui.busy = false; setTeam(r); renderTeamDlg();
-    toast(st.joined ? 'Signed in' : tui.mode === 'join' ? `You joined ${r.teamName}` : `Team “${r.teamName}” created. Send the team code to your team.`);
+    toast(st.joined ? 'Signed in' : tui.mode === 'signin' ? `Signed in to ${r.teamName}` : tui.mode === 'join' ? `You joined ${r.teamName}` : `Team “${r.teamName}” created. Send the team code to your team.`);
   } catch (err) {
     tui.busy = false; tui.err = err.message; renderTeamDlg();
     for (const [id, val] of keep) { const x = $('#' + id); if (x && id !== 'tPass') x.value = val; }

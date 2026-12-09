@@ -350,7 +350,11 @@ function applyTeam(o) {
     Object.assign(t, { title: String(r.title || 'Untitled'), notes: String(r.notes || ''), due: r.due || '', time: r.due ? r.time || '' : '', prio: [0, 1, 2, 3].includes(+r.prio) ? +r.prio : 0, repeat: '' });
     t.team = { id: String(r.id), team: teamId, by: String(r.by || '') };
   }
-  if (o.left) { db.projects = db.projects.filter(p => p.team !== teamId || db.tasks.some(t => t.project === p.id)); return 'You left the team. Its cards were removed.'; }
+  if (o.left) {
+    db.projects = db.projects.filter(p => p.team !== teamId || db.tasks.some(t => t.project === p.id));
+    return o.why === 'signedout' ? 'Signed out of the team. Its cards are off this PC until you sign in again.'
+      : o.why === 'removed' ? 'You’re no longer in the team. Its cards were removed.' : 'You left the team. Its cards were removed.';
+  }
   if (added.length === 1) return `New card from ${added[0].team.by}: “${added[0].title}”`;
   if (added.length > 1) return `${added.length} new cards from your team`;
   return gone.length ? `${plural(gone.length, 'team card')} removed by your team leader` : null;

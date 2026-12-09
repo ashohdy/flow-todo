@@ -174,7 +174,7 @@ async function pair() {
   const { code } = await L.team.create({ url: 'https://x.supabase.co', key: 'k', teamName: 'Ops', name: 'Mona', email: 'm@example.com', password: 'secret123' });
   await M.team.join({ code, name: 'Omar', email: 'o@example.com', password: 'secret123' });
   await L.team.sync();
-  return { server, L, M };
+  return { server, L, M, code };
 }
 
 test('starting offline keeps the sign-in; a refused sign-in asks for it again, this run only', async () => {
@@ -247,4 +247,47 @@ test('leaving while offline keeps you in the team, on both sides', async () => {
   await M.team.leave();
   await L.team.sync();
   assert.deepEqual((await L.team.status()).members.map(m => m.name), ['Mona']);
+});
+
+test('signing out keeps you in the team; signing in brings your cards back', async () => {
+  const { L, M, code } = await pair();
+  await L.team.assign({ title: 'Call supplier', assignee: M.cfg().userId });
+  await M.team.sync(); M.applyBoard();
+  assert.equal(M.store.view.tasks.length, 1);
+
+  const out = await M.team.signOut();
+  assert.equal(out.joined, false);
+  assert.equal(M.cfg(), null, 'this PC forgets the team');
+  const op = M.store.ops.find(o => o.op === 'team');
+  assert.equal(op.left, true); assert.equal(op.why, 'signedout', 'the board says signed out, not left');
+  M.applyBoard();
+  assert.equal(M.store.view.tasks.length, 0, 'team cards leave this PC');
+  await L.team.sync();
+  assert.deepEqual((await L.team.status()).members.map(m => m.name).sort(), ['Mona', 'Omar'], 'still in the team');
+
+  const st = await M.team.signIn({ code, email: 'o@example.com', password: 'secret123' });
+  assert.equal(st.joined, true); assert.equal(st.role, 'member'); assert.equal(st.teamName, 'Ops'); assert.equal(st.name, 'Omar');
+  M.applyBoard();
+  assert.deepEqual(M.store.view.tasks.map(t => t.title), ['Call supplier']);
+});
+
+test('signing in needs the right password and an account in the team', async () => {
+  const { server, L, M, code } = await pair();
+  await M.team.signOut();
+  const users = () => JSON.parse(fs.readFileSync(server, 'utf8')).users.length;
+  const before = users();
+  await assert.rejects(M.team.signIn({ code, email: 'o@example.com', password: 'wrongpass1' }), /don’t match/);
+  await assert.rejects(M.team.signIn({ code, email: 'new@example.com', password: 'secret123' }), /don’t match/);
+  assert.equal(users(), before, 'signing in never makes an account');
+  await fakeBackend(server).signIn('outsider@example.com', 'secret123');   // an account with no team
+  await assert.rejects(M.team.signIn({ code, email: 'outsider@example.com', password: 'secret123' }), /isn’t in a team/);
+  assert.equal((await M.team.status()).joined, false);
+
+  // The leader can sign in with the project address instead of a code.
+  const { url, key } = L.cfg();
+  await L.team.signOut();
+  const st = await L.team.signIn({ url, key, email: 'm@example.com', password: 'secret123' });
+  assert.equal(st.role, 'leader');
+  assert.match(st.code, /^FLOW-/);
+  await assert.rejects(L.team.signIn({ code, email: 'm@example.com', password: 'secret123' }), /already in a team/);
 });

@@ -26,11 +26,11 @@ function supabaseBackend({ url, key }, storage) {
   });
   let uid = null;
   return {
-    /** Signs in, or makes the account the first time. Returns the user id. */
-    async signIn(email, password) {
+    /** Signs in, or (unless create is false) makes the account the first time. Returns the user id. */
+    async signIn(email, password, { create = true } = {}) {
       const a = await sb.auth.signInWithPassword({ email, password });
       if (!a.error) return (uid = a.data.user.id);
-      if (!/Invalid login credentials/i.test(a.error.message)) throw new Error(a.error.message);
+      if (!create || !/Invalid login credentials/i.test(a.error.message)) throw new Error(a.error.message);
       const b = await sb.auth.signUp({ email, password });
       if (b.error) throw new Error(/already registered/i.test(b.error.message) ? 'Invalid login credentials' : b.error.message);
       // With "Confirm email" on, signing up an email that already exists returns a user with no identities.
@@ -47,6 +47,13 @@ function supabaseBackend({ url, key }, storage) {
       return (uid = null);
     },
     async signOut() { await sb.auth.signOut({ scope: 'local' }); },
+    /** The team this account is in on this server, or null. (One team per project.) */
+    async membership() {
+      const [m] = must(await sb.from('members').select('team_id,role,name').eq('user_id', uid).limit(1));
+      if (!m) return null;
+      const [t] = must(await sb.from('teams').select('name').eq('id', m.team_id));
+      return { team_id: m.team_id, team_name: t ? t.name : '', role: m.role, name: m.name };
+    },
     createTeam: async (team, name) => must(await sb.rpc('create_team', { p_team: team, p_name: name })),
     joinTeam: async (code, name) => must(await sb.rpc('join_team', { p_code: code, p_name: name })),
     inviteCode: async teamId => must(await sb.rpc('invite_code', { p_team: teamId })),
