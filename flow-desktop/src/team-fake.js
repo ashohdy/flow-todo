@@ -37,7 +37,7 @@ function fakeBackend(file) {
       return change(s => {
         if (s.teams.length) throw new Error('This team server already has a team. Ask its leader for the team code.');
         const t = { id: id(), name: team, leader: me(), invite_code: code() };
-        s.teams.push(t); s.members.push({ team_id: t.id, user_id: uid, name, role: 'leader' });
+        s.teams.push(t); s.members.push({ team_id: t.id, user_id: uid, name, role: 'leader', joined_at: new Date().toISOString() });
         return { team_id: t.id, team_name: t.name, invite_code: t.invite_code, role: 'leader' };
       });
     },
@@ -46,13 +46,14 @@ function fakeBackend(file) {
         const t = s.teams.find(x => x.invite_code === c.toUpperCase());
         if (!t) throw new Error('That team code isn\'t valid any more. Ask your team leader for the new one.');
         let m = s.members.find(x => x.team_id === t.id && x.user_id === me());
-        if (m) m.name = name; else s.members.push(m = { team_id: t.id, user_id: uid, name, role: 'member' });
+        if (m) m.name = name; else s.members.push(m = { team_id: t.id, user_id: uid, name, role: 'member', joined_at: new Date().toISOString() });
         return { team_id: t.id, team_name: t.name, role: m.role };
       });
     },
     async inviteCode(t) { const s = read(); return leaderOf(s, t) ? s.teams.find(x => x.id === t).invite_code : null; },
     async newInviteCode(t) { return change(s => { if (!leaderOf(s, t)) throw new Error('Only the team leader can do that'); const x = s.teams.find(y => y.id === t); x.invite_code = code(); return x.invite_code; }); },
-    async members(t) { me(); const s = read(); return memberOf(s, t) ? s.members.filter(m => m.team_id === t).map(({ user_id, name, role }) => ({ user_id, name, role })) : []; },
+    async members(t) { me(); const s = read(); return memberOf(s, t) ? s.members.filter(m => m.team_id === t).map(({ user_id, name, role, joined_at }) => ({ user_id, name, role, joined_at: joined_at || null })) : []; },
+    async rename(t, name) { change(s => { const m = s.members.find(x => x.team_id === t && x.user_id === me()); if (m) m.name = name; }); },
     async myTasks(t) { me(); return read().tasks.filter(x => x.team_id === t && x.assignee === uid && live(x)); },
     async teamTasks(t, { older = false } = {}) {
       const s = read(), since = Date.now() - LEADER_DONE_DAYS * DAY;

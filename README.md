@@ -84,6 +84,11 @@ Flow برنامج مهام لـ Windows. مهامك بتكون على شكل ك�
 - **تسجيل الخروج والدخول:** **Settings ← Team ← Sign out** بيشيل كروت الفريق من الجهاز وإنت فاضل في الفريق. ترجع بـ **Sign in** بالكود وإيميلك والباسورد.
 - **توزيع مهمة:** القائد يفتح تبويب **Team** ويكتب مثلاً `Prepare report friday 10am !1 @omar`.
 - **عند العضو:** الكارت بيوصل في أول عمود وعليه اسم القائد. العضو يحرّكه ويخلّصه بس، والقائد هو اللي يعدّل العنوان والميعاد والأولوية أو يمسحه.
+- **كارت العضو:** في تبويب **Team** دوس على اسم أي عضو، هيظهرلك كروته (To do / In progress / Done)، ونسبة الكروت اللي خلصت في ميعادها، والمتأخر، وكام كارت خلّص كل أسبوع.
+
+### البروفايل
+
+دوس على الدايرة اللي فوق على اليمين. هتلاقي اسمك وصورتك وإحصائياتك: كام كارت خلّصت، والأيام المتتالية، ووقت التركيز في الشهر، وأكتر يوم بتشتغل فيه. من **Edit** تغيّر اسمك أو تحط صورة. لو إنت في فريق، الاسم الجديد بيظهر لفريقك، أما الصورة فبتفضل على جهازك.
 
 ### بياناتك
 
@@ -172,8 +177,13 @@ A team leader assigns cards in Flow. They appear on each member's board, and the
 - **The leader** sets up a free team server once, online, with nothing to install. Follow the [team setup guide](docs/TEAM-SETUP.md) (about 5 minutes), then send the **team code** to the team.
 - **Members:** **Settings → Team → Join a team**, paste the code, and enter a name, email and password.
 - **Sign out and in:** **Settings → Team → Sign out** takes the team's cards off this PC while you stay in the team. **Sign in** with the code, your email and password brings them back, on this PC or another.
+- **Member cards:** in the **Team** view, click a member's name to see their cards by status, how many were finished on time, what's overdue and how many they finished each week.
 - **Assigning:** the leader opens the **Team** tab and types e.g. `Prepare report friday 10am !1 @omar`.
 - **On the member's board:** the card arrives in the first column, tagged with the leader's name. Members move and finish it. Only the leader changes its title, date or priority, or deletes it.
+
+### Profile
+
+Click the round button at the top right for your name, photo and stats: cards finished, your streak, focus time this month and your busiest day. **Edit** changes your name or adds a photo. In a team, your new name shows to the team; the photo stays on your PC.
 
 ### Your data
 

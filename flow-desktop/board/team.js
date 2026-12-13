@@ -25,6 +25,7 @@ function setTeam(st) {
   if (ui.view === 'team') renderMain();
   if ($('#teamDlg').open && !tui.busy) renderTeamDlg();
   if ($('#settingsDlg').open) renderSettings();
+  if ($('#memberDlg').open) renderMember();
 }
 // Only leaders have the Team view: anyone else who had it saved gets the board back.
 function leaveTeamView() { ui.view = 'board'; lsSet('flow.view', 'board'); render(); }
@@ -51,7 +52,7 @@ function renderTeamDlg() {
         ${fld('tUrl', 'Project URL', 'placeholder="https://xxxx.supabase.co" required spellcheck="false"')}
         ${fld('tKey', 'Public (anon) key', 'placeholder="From Project Settings → API" required spellcheck="false"')}
         ${fld('tTeam', 'Team name', 'placeholder="e.g. Ops team" required maxlength="80" dir="auto"')}`) +
-      `${tui.mode === 'signin' ? '' : fld('tName', 'Your name', 'required maxlength="60" dir="auto" placeholder="As your team will see it"')}
+      `${tui.mode === 'signin' ? '' : fld('tName', 'Your name', `required maxlength="60" dir="auto" placeholder="As your team will see it" value="${esc(db.profile.name)}"`)}
       ${fld('tEmail', 'Email', 'type="email" required autocomplete="username"')}
       ${fld('tPass', 'Password', `type="password" required minlength="8" autocomplete="current-password"${tui.mode === 'signin' ? '' : ' placeholder="New here? Choose one, 8+ characters"'}`)}
       ${err}${go(tui.mode === 'signin' ? 'Sign in' : tui.mode === 'join' ? 'Join team' : 'Create team')}</form>`;
@@ -109,6 +110,7 @@ $('#teamBody').addEventListener('submit', async e => {
   try {
     const r = await teamCall(path, body);
     tui.busy = false; setTeam(r); renderTeamDlg();
+    if (!db.profile.name && r.name) commit(() => { db.profile.name = r.name; });   // the profile starts with the name you joined as
     toast(st.joined ? 'Signed in' : tui.mode === 'signin' ? `Signed in to ${r.teamName}` : tui.mode === 'join' ? `You joined ${r.teamName}` : `Team “${r.teamName}” created. Send the team code to your team.`);
   } catch (err) {
     tui.busy = false; tui.err = err.message; renderTeamDlg();
@@ -174,7 +176,7 @@ function teamRowsHTML() {
   const looseRows = loose.filter(recent);
   return alone + (looseRows.length ? row(open => `<div class="trow-h"><span class="avatar loose">?</span><b>Unassigned</b>
       <small>${open ? plural(open, 'open card') : 'Nothing open'} · from people who left. Click a card to give it to someone.</small></div>`, looseRows, ' unassigned') : '') +
-    members.map(m => row((open, done) => `<div class="trow-h"><span class="avatar">${esc(m.name.slice(0, 1).toUpperCase())}</span><b dir="auto">${esc(m.name)}</b>${m.id === st.userId ? '<small>you</small>' : ''}
+    members.map(m => row((open, done) => `<div class="trow-h"><button type="button" class="tmember" data-member="${esc(m.id)}" title="${esc(m.name)}: open their card">${avatarHTML(m.name, m.id === st.userId ? db.profile.photo : '')}<b dir="auto">${esc(m.name)}</b></button>${m.id === st.userId ? '<small>you</small>' : ''}
         <small>${open ? `${plural(open, 'open card')}` : 'Nothing open'}${done ? ` · ${done} ${doneWord}` : ''}</small>
         <button type="button" class="btn plain" data-assign-to="${esc(m.id)}">${ICON.plus}Assign</button></div>`, st.tasks.filter(t => t.assignee === m.id && recent(t)))).join('') +
     `<div class="t-older">${st.older ? '<small>Showing every finished card.</small>' : '<button type="button" class="btn plain" data-team-older>Show cards finished earlier</button>'}</div>` +
@@ -232,6 +234,8 @@ main.addEventListener('submit', async e => {
   $('#assignText').focus();
 });
 main.addEventListener('click', async e => {
+  const mb = e.target.closest('[data-member]');
+  if (mb) return openMember(mb.dataset.member);
   if (e.target.closest('[data-team-older]')) { try { setTeam(await teamCall('/api/team/older')); } catch (err) { toast(err.message); } return; }
   const a = e.target.closest('[data-assign-to]');
   if (a) { $('#assignWho').value = a.dataset.assignTo; $('#assignText').focus(); $('#assignForm').scrollIntoView({ block: 'nearest' }); return; }
@@ -271,3 +275,62 @@ $('#tcardForm').addEventListener('submit', async e => {
 // The leader's view and the dialog refresh every few seconds; the app gets live updates from the server.
 setInterval(() => { if (ui.view === 'team' || $('#teamDlg').open) loadTeam(); }, 4000);
 setInterval(loadTeam, 30000);
+
+/* ---- Member card (leader): one person's cards and how they're going ---- */
+let memberOpen = '';
+async function openMember(id) {
+  memberOpen = id; tui.delArm = '';
+  renderMember(); $('#memberDlg').showModal();
+  // The totals need every finished card, not just the last two weeks.
+  if (!teamS.older) { try { setTeam(await teamCall('/api/team/older')); } catch {} }
+}
+function ago(ms) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : dayLabel(isoOf(ms));
+}
+function renderMember() {
+  const st = teamS, m = st && st.members.find(x => x.id === memberOpen);
+  if (!m) { if ($('#memberDlg').open) $('#memberDlg').close(); return; }
+  const td = todayIso(), mine = st.tasks.filter(t => t.assignee === m.id), me = m.id === st.userId;
+  const n = s => mine.filter(t => t.status === s).length;
+  const done = mine.filter(t => t.status === 'done' && t.doneAt);
+  const dated = done.filter(t => t.due);
+  const onTime = dated.length ? Math.round((dated.filter(t => isoOf(Date.parse(t.doneAt)) <= t.due).length / dated.length) * 100) : null;
+  const overdue = mine.filter(t => t.status !== 'done' && t.due && t.due < td);
+  const last = Math.max(0, ...mine.map(t => Date.parse(t.updatedAt) || 0));
+  // The last four 7-day spans, oldest first.
+  const weeks = ['3 weeks ago', '2 weeks ago', 'Last week', 'This week'].map((label, j) => { const i = 3 - j, from = shiftIso(td, -7 * i - 6), to = shiftIso(td, -7 * i);
+    return { label, n: done.filter(t => { const k = isoOf(Date.parse(t.doneAt)); return k >= from && k <= to; }).length }; });
+  const max = Math.max(1, ...weeks.map(w => w.n));
+  const metric = (label, val, note) => `<div class="metric"><small>${label}</small><b>${val}</b><span>${note}</span></div>`;
+  $('#memberBody').innerHTML = `<div class="pf-head">${avatarHTML(m.name, me ? db.profile.photo : '', 'lg')}
+      <div class="grow"><b dir="auto">${esc(m.name)}</b><small>${m.role === 'leader' ? 'Team leader' : 'Member'}${me ? ' · you' : ''}${m.joinedAt ? ` · joined ${esc(dayInText(isoOf(Date.parse(m.joinedAt))))}` : ''}</small></div></div>
+    <div class="metrics pf-metrics">
+      ${metric('To do', n('todo'), overdue.length ? `<span class="overdue">${overdue.length} overdue</span>` : 'nothing overdue')}
+      ${metric('In progress', n('doing'), 'being worked on')}
+      ${metric('Done', n('done'), st.older ? 'all time' : 'last 2 weeks')}
+      ${metric('On time', onTime === null ? '—' : onTime + '%', onTime === null ? 'no dated cards done yet' : `of ${plural(dated.length, 'dated card')}`)}
+    </div>
+    <div class="panelbox pf-week"><h3>Finished per week</h3><div class="bars">${weeks.map(w => `<div class="bcol" title="${w.label}: ${plural(w.n, 'card')}"><em>${w.n || ''}</em><div class="bar ${w.n ? '' : 'zero'} ${w.label === 'This week' ? 'now' : ''}" style="height:${w.n ? Math.max(8, (w.n / max) * 100) : 3}%"></div><small>${w.label}</small></div>`).join('')}</div></div>
+    ${overdue.length ? `<h3>Overdue</h3><div class="m-list">${overdue.map(t => `<button type="button" class="tcard p${t.prio}" data-mtid="${esc(t.id)}"><span class="tt" dir="auto">${esc(t.title)}</span><small class="overdue">${esc(dayLabel(t.due, { short: true }))}</small></button>`).join('')}</div>` : ''}
+    <p class="hint">${last ? `Last card change ${esc(ago(last))}.` : 'No cards yet.'}</p>
+    <div class="btn-row"><button type="button" class="btn primary" data-mact="assign">${ICON.plus}Assign a card</button>
+      ${m.role === 'member' ? `<span class="spacer"></span><button type="button" class="btn plain danger" data-mact="remove">${tui.delArm === 'm:' + m.id ? 'Click again to remove' : 'Remove from team'}</button>` : ''}</div>
+    ${tui.delArm === 'm:' + m.id ? '<p class="hint">Their cards stay in the Team view under <b>Unassigned</b>.</p>' : ''}`;
+}
+$('#memberBody').addEventListener('click', async e => {
+  const c = e.target.closest('[data-mtid]');
+  if (c) { $('#memberDlg').close(); return openTeamCard(c.dataset.mtid); }
+  const b = e.target.closest('[data-mact]'); if (!b) return;
+  if (b.dataset.mact === 'assign') {
+    $('#memberDlg').close();
+    if (ui.view !== 'team') { ui.view = 'team'; lsSet('flow.view', 'team'); render(); }
+    $('#assignWho').value = memberOpen; $('#assignText').focus();
+    return;
+  }
+  if (tui.delArm !== 'm:' + memberOpen) { tui.delArm = 'm:' + memberOpen; return renderMember(); }
+  tui.delArm = '';
+  const name = memberName(memberOpen);
+  try { setTeam(await teamCall('/api/team/remove-member', { userId: memberOpen })); $('#memberDlg').close(); toast(`${name} was removed from the team`); }
+  catch (err) { toast(err.message); renderMember(); }
+});

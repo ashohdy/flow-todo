@@ -336,6 +336,16 @@ class Team {
     try { await this.backend.leave(this.cfg.teamId, userId); } catch (e) { throw new Error(friendly(e)); }
     await this.sync(); return this.status();
   }
+  /** Your name as the team sees it (members may change their own, schema "members rename themselves"). */
+  async rename(name) {
+    const n = cleanName(name);
+    if (!n) throw new Error('Enter your name, as your team will see it.');
+    if (!this.joined || !this.backend) throw new Error('Flow isn’t in a team');
+    if (n === this.cfg.name) return this.status();
+    try { await this.backend.rename(this.cfg.teamId, n); } catch (e) { throw new Error(friendly(e)); }
+    this.cfg = { ...this.cfg, name: n }; this.save(this.cfg);
+    await this.sync(); return this.status();
+  }
   async showOlder() {
     this.leaderOnly();
     this.older = true;
@@ -353,10 +363,10 @@ class Team {
     const s = {
       joined: true, teamId: this.cfg.teamId, role: this.cfg.role, teamName: this.cfg.teamName, name: this.cfg.name, userId: this.cfg.userId,
       online: this.online, error: this.error, signedOut: this.signedOut, older: this.older,
-      members: this.members.map(m => ({ id: m.user_id, name: m.name, role: m.role })),
+      members: this.members.map(m => ({ id: m.user_id, name: m.name, role: m.role, joinedAt: m.joined_at || null })),
     };
     if (this.cfg.role === 'leader') {
-      s.tasks = this.all.map(r => ({ id: r.id, assignee: r.assignee, title: r.title, notes: r.notes || '', due: r.due || '', time: r.time || '', prio: +r.prio || 0, status: r.status, doneAt: r.done_at || null }));
+      s.tasks = this.all.map(r => ({ id: r.id, assignee: r.assignee, title: r.title, notes: r.notes || '', due: r.due || '', time: r.time || '', prio: +r.prio || 0, status: r.status, doneAt: r.done_at || null, updatedAt: r.updated_at || null }));
       if (!this.code && this.backend && !this.signedOut) {
         try { this.code = await this.backend.inviteCode(this.cfg.teamId) || ''; } catch {}
       }

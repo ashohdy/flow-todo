@@ -22,6 +22,7 @@
       <button type="button" class="icon-btn" id="keysBtn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"></button>
       <button type="button" class="icon-btn" id="settingsBtn" aria-label="Settings" title="Settings"></button>
       <button type="button" class="icon-btn" id="themeBtn" aria-label="Switch light or dark theme" title="Light / dark"></button>
+      <button type="button" class="avatar-btn" id="profileBtn" aria-label="Profile" title="Profile"></button>
     </div>
   </header>
 
@@ -55,6 +56,8 @@
 
 <dialog id="settingsDlg" aria-labelledby="settingsH"><div class="dlg"><h2 id="settingsH">Settings <button type="button" class="col-tool x" data-close aria-label="Close" id="settingsX"></button></h2><div id="settingsBody"></div></div></dialog>
 <dialog id="alarmsDlg" aria-labelledby="alarmsH"><div class="dlg"><h2 id="alarmsH">Alarms <button type="button" class="col-tool x" data-close aria-label="Close" id="alarmsX"></button></h2><div id="alarmsBody"></div></div></dialog>
+<dialog id="profileDlg" aria-labelledby="profileH"><div class="dlg"><h2 id="profileH">Profile <button type="button" class="col-tool x" data-close aria-label="Close" id="profileX"></button></h2><div id="profileBody"></div></div></dialog>
+<dialog id="memberDlg" aria-labelledby="memberH"><div class="dlg"><h2 id="memberH">Team member <button type="button" class="col-tool x" data-close aria-label="Close" id="memberX"></button></h2><div id="memberBody"></div></div></dialog>
 <dialog id="teamDlg" aria-labelledby="teamH"><div class="dlg"><h2 id="teamH">Team <button type="button" class="col-tool x" data-close aria-label="Close" id="teamX"></button></h2><div id="teamBody"></div></div></dialog>
 <dialog id="tcardDlg" aria-labelledby="tcardH"><form class="dlg" id="tcardForm" autocomplete="off"><h2 id="tcardH">Team card <button type="button" class="col-tool x" data-close aria-label="Close" id="tcardX"></button></h2><div id="tcardBody"></div></form></dialog>
 <dialog id="keysDlg" aria-labelledby="keysH"><div class="dlg"><h2 id="keysH">Keyboard shortcuts <button type="button" class="col-tool x" data-close aria-label="Close" id="keysX"></button></h2>
@@ -132,6 +135,7 @@ const ICON = {
   chevL: sv('<path d="M15 6l-6 6 6 6"/>'),
   chevR: sv('<path d="M9 6l6 6-6 6"/>'),
   link: sv('<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>'),
+  user: sv('<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/>'),
   team: sv('<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14c2.4.2 4 1.8 4.5 4.5"/>'),
   keys: sv('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>'),
   restore: sv('<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>'),
@@ -199,6 +203,9 @@ function normalize(s) {
   s.timer = s.timer && s.tasks.some(t => t.id === s.timer.id) && +s.timer.start ? { id: s.timer.id, start: +s.timer.start } : null;
   s.focusLog = Array.isArray(s.focusLog) ? s.focusLog.filter(f => f && +f.ms > 0).slice(-3000) : [];
   s.opSeq = Number(s.opSeq) || 0;
+  const pf = s.profile && typeof s.profile === 'object' ? s.profile : {};
+  s.profile = { name: String(pf.name ?? '').trim().slice(0, 60),
+    photo: typeof pf.photo === 'string' && pf.photo.length < 100000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(pf.photo) ? pf.photo : '' };
   s.routines = (Array.isArray(s.routines) ? s.routines : []).filter(r => r && typeof r === 'object').map(r => ({
     id: safeId(r.id), label: String(r.label ?? 'Alarm'), time: /^\d\d:\d\d$/.test(r.time) ? r.time : '09:00',
     days: Array.isArray(r.days) ? [...new Set(r.days.map(Number).filter(d => d >= 0 && d <= 6))] : [], on: r.on !== false,
@@ -557,6 +564,7 @@ function render() {
 function renderHeader() {
   const h = new Date().getHours();
   $('#greeting').textContent = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  renderProfileBtn();
   const td = todayIso();
   const doneN = doneOn(td).length, left = openDue().length;
   const over = live().filter(t => !t.done && t.due && t.due < td).length;
@@ -754,14 +762,9 @@ function focusHTML() {
 /* ---- stats ---- */
 function statsHTML() {
   const td = todayIso();
-  const doneDays = new Map();
-  db.tasks.forEach(t => { if (t.done && t.doneAt) { const k = isoOf(t.doneAt); doneDays.set(k, (doneDays.get(k) || 0) + 1); } });
+  const doneDays = doneByDay(), { cur, best } = streaks(doneDays, td);
   const weekStartIso = weekDays(0)[0];
   let doneWeek = 0; doneDays.forEach((n, k) => { if (k >= weekStartIso && k <= td) doneWeek += n; });
-  let cur = 0, d = doneDays.has(td) ? td : shiftIso(td, -1);
-  while (doneDays.has(d)) { cur++; d = shiftIso(d, -1); }
-  let best = 0, run = 0, prev = null;
-  [...doneDays.keys()].sort().forEach(k => { run = prev && shiftIso(prev, 1) === k ? run + 1 : 1; best = Math.max(best, run); prev = k; });
   const running = db.timer ? Math.max(0, Date.now() - db.timer.start) : 0;
   const focusWeek = db.focusLog.filter(f => isoOf(f.start) >= weekStartIso).reduce((a, f) => a + f.ms, 0) + running;
   const overdue = live().filter(t => !t.done && t.due && t.due < td).length;
@@ -1649,6 +1652,8 @@ $('#keysBtn').addEventListener('click', () => $('#keysDlg').showModal());
 
 /*FLOW-TEAM*/
 
+/*FLOW-PROFILE*/
+
 /* =================== alarms dialog =================== */
 // "Coming up" comes from the desktop app, which rings the alarms; routine alarms are kept in db.routines.
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -1705,7 +1710,7 @@ $('#alarmsBody').addEventListener('change', e => {
   if (f.dataset.rf === 'label') routineCommit(() => { r.label = f.value.trim() || 'Alarm'; });
   else if (/^\d\d:\d\d$/.test(f.value)) routineCommit(() => { r.time = f.value; r.since = Date.now(); });
 });
-['#settingsDlg', '#keysDlg', '#alarmsDlg', '#teamDlg', '#tcardDlg'].forEach(s => $(s).addEventListener('click', e => { if (e.target === e.currentTarget || e.target.closest('[data-close]')) e.currentTarget.close(); }));
+['#settingsDlg', '#keysDlg', '#alarmsDlg', '#teamDlg', '#tcardDlg', '#profileDlg', '#memberDlg'].forEach(s => $(s).addEventListener('click', e => { if (e.target === e.currentTarget || e.target.closest('[data-close]')) e.currentTarget.close(); }));
 $('#settingsBody').addEventListener('click', e => {
   const s = e.target.closest('[data-set]');
   if (s) { const k = s.dataset.set; db.settings[k] = k === 'weekStart' ? +s.dataset.val : s.dataset.val; save(); renderSettings(); render(); return; }

@@ -41,6 +41,8 @@ A personal to-do app that runs on your laptop: one HTML file for the app, plus a
 | Week | "No date" plus 7 day columns from your week start, with ‹ › to change weeks. Overdue cards sit in today's column. Drop a card on a day to schedule it. |
 | Focus | A big timer for the card you're timing, then today's work: **In progress** (cards past the first column) and **Up next today** (first-column cards due today or overdue). |
 | Stats | Done today, done this week, current and best streak, focus time this week, overdue; a 14-day chart of finished cards; open cards by project and cards by column. |
+| Profile (1.2) | The round button at the top right. Your name and photo (`db.profile` in `tasks.json`: a 128 px JPEG, never sent to the team), team and role, cards finished, this week, streak, focus this month, the last 7 days, busiest weekday, top project, on-time rate. Renaming yourself in a team renames you on the server too (`members rename themselves`). Code: `board/profile.js`. |
+| Member card (1.2, leader) | Click a name in the Team view: their To do / In progress / Done, overdue cards, on-time rate (dated cards finished by their date), finished per week for four weeks, when they joined and the last card change; Assign a card and Remove. Opening one loads every finished card (as **Show cards finished earlier** does). |
 | Archive | Cleared and archived cards, grouped by day, searchable. Restore or delete forever. |
 
 Search and the project switcher apply to every view. The filter chips (All, High priority, Today, Overdue) apply to Board and Week.

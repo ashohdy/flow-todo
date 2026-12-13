@@ -46,6 +46,10 @@ async function grab(name) {
   execFileSync('powershell.exe', ['-NoProfile', '-Command', ps]);
 }
 const tasksJson = () => JSON.parse(fs.readFileSync(path.join(data, 'tasks.json'), 'utf8'));
+async function until(fn, what, ms = 8000) {
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 150))) { try { if (await fn()) return; } catch {} }
+  throw new Error(`timed out: ${what}`);
+}
 
 try {
   const board = await pageFor('Flow.html');
@@ -181,6 +185,24 @@ try {
     await board.waitForSelector(`#settingsBody:has-text("Version ${version}")`, { timeout: 5000 });
     assert.ok((await board.textContent('#settingsBody')).includes('installed Flow'), 'run from source: no update checks');
     await board.screenshot({ path: path.join(shots, 'settings.png') });
+    await board.keyboard.press('Escape');
+  });
+
+  await step('profile: a name and photo, and your stats', async () => {
+    await board.click('#profileBtn');
+    await board.waitForSelector('#profileBody:has-text("Add your name")');
+    assert.ok(await board.locator('#profileBody .metric:has-text("Cards finished")').count(), 'stats shown');
+    await board.click('[data-pf="edit"]');
+    await board.fill('#pfName', 'Sara Ali');
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
+    await board.setInputFiles('#pfFile', { name: 'me.png', mimeType: 'image/png', buffer: png });
+    await board.waitForSelector('#profileBody .pf-head .has-photo img');
+    assert.equal(await board.inputValue('#pfName'), 'Sara Ali', 'the name survives picking a photo');
+    await board.click('#pfForm [type=submit]');
+    await board.waitForSelector('#profileBody .pf-head:has-text("Sara Ali")');
+    await board.waitForSelector('#profileBtn .has-photo img');
+    await until(() => tasksJson().profile && tasksJson().profile.name === 'Sara Ali' && /^data:image\/jpeg;base64,/.test(tasksJson().profile.photo), 'saved in tasks.json');
+    await board.screenshot({ path: path.join(shots, 'profile.png') });
     await board.keyboard.press('Escape');
   });
 

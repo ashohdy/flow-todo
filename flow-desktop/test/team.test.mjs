@@ -355,3 +355,22 @@ test('the leader can show cards finished more than 14 days ago', async () => {
   await M.team.sync(); M.applyBoard();
   assert.equal(M.store.view.tasks.length, 2, 'members always get all of theirs');
 });
+
+test('renaming yourself shows the new name to the team, and on the cards you assign', async () => {
+  const { L, M } = await pair();
+  await L.team.assign({ title: 'Call supplier', assignee: M.cfg().userId });
+  await M.team.sync(); M.applyBoard();
+  assert.equal(M.store.view.tasks[0].team.by, 'Mona');
+
+  let st = await M.team.rename('Omar Khaled');
+  assert.equal(st.name, 'Omar Khaled'); assert.equal(M.cfg().name, 'Omar Khaled', 'saved on this PC');
+  await L.team.rename('Mona S');
+  await L.team.sync();
+  st = await L.team.status();
+  assert.deepEqual(st.members.map(m => m.name).sort(), ['Mona S', 'Omar Khaled']);
+  assert.ok(st.members.every(m => 'joinedAt' in m), 'when each joined, for the member card');
+  assert.ok(st.tasks.every(t => t.updatedAt), 'when each card last changed');
+  await M.team.sync(); M.applyBoard();
+  assert.equal(M.store.view.tasks[0].team.by, 'Mona S', 'the card follows the leader’s new name');
+  await assert.rejects(M.team.rename('  '), /Enter your name/);
+});

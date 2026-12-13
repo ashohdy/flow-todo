@@ -58,7 +58,8 @@ function supabaseBackend({ url, key }, storage) {
     joinTeam: async (code, name) => must(await sb.rpc('join_team', { p_code: code, p_name: name })),
     inviteCode: async teamId => must(await sb.rpc('invite_code', { p_team: teamId })),
     newInviteCode: async teamId => must(await sb.rpc('new_invite_code', { p_team: teamId })),
-    members: async teamId => must(await sb.from('members').select('user_id,name,role').eq('team_id', teamId).order('joined_at')),
+    members: async teamId => must(await sb.from('members').select('user_id,name,role,joined_at').eq('team_id', teamId).order('joined_at')),
+    rename: async (teamId, name) => must(await sb.from('members').update({ name }).eq('team_id', teamId).eq('user_id', uid)),
     // All of them: a card missing from this list would be taken off the member's board.
     myTasks: teamId => everyRow(() => sb.from('team_tasks').select(TASK_COLS).eq('team_id', teamId).eq('assignee', uid).is('deleted_at', null).order('created_at', { ascending: false }).order('id')),
     /** @param {{older?: boolean}} [o] older: also cards finished more than LEADER_DONE_DAYS ago */

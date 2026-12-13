@@ -375,6 +375,33 @@
   .trow-h small{color:var(--muted);font-size:12.5px}
   .trow-h .btn{margin-left:auto;height:30px}
   .avatar.loose{background:var(--faint)}
+  .avatar svg{width:60%;height:60%}
+  .avatar.has-photo{background:var(--panel);overflow:hidden}
+  .avatar.has-photo img{width:100%;height:100%;object-fit:cover;display:block}
+  .avatar.sm{width:34px;height:34px;font-size:13px}
+  .avatar.lg{width:64px;height:64px;font-size:22px}
+  .avatar-btn{flex:none;padding:2px;border:1px solid var(--panel-b);border-radius:50%;background:var(--panel);cursor:pointer;display:grid;place-items:center}
+  .avatar-btn:hover{border-color:var(--accent)}
+  .avatar-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .tmember{display:inline-flex;align-items:center;gap:10px;padding:2px 8px 2px 2px;margin:-2px 0 -2px -2px;border:0;border-radius:999px;background:none;color:inherit;font:inherit;cursor:pointer}
+  .tmember:hover{background:var(--panel)}
+  .tmember:hover b{text-decoration:underline;text-underline-offset:3px}
+  #profileDlg,#memberDlg{width:min(540px,calc(100vw - 32px))}
+  .pf-head{display:flex;align-items:center;gap:14px;margin:4px 0 16px}
+  .pf-head .grow{min-width:0;display:flex;flex-direction:column;gap:3px}
+  .pf-head b{font-size:18px}
+  .pf-head small{color:var(--muted);font-size:12.5px;display:inline-flex;align-items:center;gap:6px}
+  .pf-head small svg{width:14px;height:14px}
+  .pf-edit{margin:0 0 16px;padding:14px;border-radius:14px;background:var(--panel);border:1px solid var(--panel-b)}
+  .pf-metrics{grid-template-columns:repeat(2,1fr);gap:10px}
+  .pf-metrics .metric{padding:12px 14px}
+  .pf-week{margin-top:12px}
+  .pf-week .bars{height:96px}
+  .pf-facts{margin:14px 0 0;display:grid;gap:8px}
+  .pf-facts div{display:flex;gap:12px;font-size:13px}
+  .pf-facts dt{color:var(--muted);min-width:120px}
+  .pf-facts dd{margin:0}
+  .m-list{display:grid;gap:6px;margin-bottom:8px}
   .trow.unassigned{border-style:dashed}
   .t-older{display:flex;justify-content:center;margin:6px 0 2px;color:var(--muted)}
   .tcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}

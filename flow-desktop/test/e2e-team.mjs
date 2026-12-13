@@ -99,6 +99,26 @@ try {
     await L.board.screenshot({ path: path.join(shots, 'team-view.png') });
   });
 
+  await step('the leader opens Omar’s card; Omar renames himself and the leader sees it', async () => {
+    await L.board.click('.trow [data-member]:has-text("Omar")');
+    await L.board.waitForSelector('#memberBody .metric:has-text("In progress")');
+    await L.board.waitForSelector('#memberBody .metric:has-text("Done"):has-text("all time")', { timeout: 8000 });
+    assert.match(await L.board.textContent('#memberBody .metric:has-text("In progress") b'), /^1$/);
+    assert.match(await L.board.textContent('#memberBody'), /joined today/);
+    await L.board.screenshot({ path: path.join(shots, 'team-member-profile.png') });
+    await L.board.keyboard.press('Escape');
+
+    await M.board.click('#profileBtn');
+    await M.board.waitForSelector('#profileBody .pf-head:has-text("Omar")');   // the name he joined with
+    await M.board.waitForSelector('#profileBody:has-text("Ops team · Member")');
+    await M.board.click('[data-pf="edit"]');
+    await M.board.fill('#pfName', 'Omar Khaled');
+    await M.board.click('#pfForm [type=submit]');
+    await M.board.waitForSelector('#profileBody .pf-head:has-text("Omar Khaled")', { timeout: 8000 });
+    await M.board.keyboard.press('Escape');
+    await L.board.waitForSelector('.trow [data-member]:has-text("Omar Khaled")', { timeout: 12000 });
+  });
+
   await step('leader edits and deletes; the member’s board follows', async () => {
     await L.board.click('.tcard:has-text("Prepare report")');
     await L.board.fill('#tcTitle', 'Prepare the report');
@@ -150,7 +170,7 @@ try {
     await L.board.click('#tcardForm [type=submit]');
     await L.board.waitForFunction(() => !document.querySelector('.trow.unassigned'), null, { timeout: 10000 });
     await L.board.waitForSelector('.trow:has-text("Mona") .tcard:has-text("Prepare the report")', { timeout: 5000 });
-    await L.board.click('[data-team-older]');
+    // Opening Omar's card earlier loaded every finished card, so the Team view says so.
     await L.board.waitForSelector('.t-older:has-text("every finished card")', { timeout: 5000 });
   });
 

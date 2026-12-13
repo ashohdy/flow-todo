@@ -50,7 +50,7 @@ Each member installs Flow, then opens **Settings → Team → Join or create a t
 
 ### Using it
 
-- **Leader:** the **Team** tab shows each member's cards as *To do / In progress / Done*. To assign, type in the box at the top, e.g. `Prepare report friday 10am !1 @omar`, or pick the person from the list. Click a card to edit, reassign or delete it. Finished cards from the last week show; **Show cards finished earlier** at the bottom shows all of them.
+- **Leader:** the **Team** tab shows each member's cards as *To do / In progress / Done*. To assign, type in the box at the top, e.g. `Prepare report friday 10am !1 @omar`, or pick the person from the list. Click a card to edit, reassign or delete it. Finished cards from the last week show; **Show cards finished earlier** at the bottom shows all of them. Click a member's name for their card: their cards by status, on-time rate, what's overdue and how many they finished each week.
 - **Member:** assigned cards arrive in your first column with a *From ‹leader›* tag. Move them between columns and finish them, and your leader sees the progress. Alarms, subtasks and the focus timer on them stay on your PC.
 - **New code:** in Team settings, **New code** stops the old code from working. People already in the team stay.
 - **Removing someone:** in Team settings, **Remove** next to their name. Their team cards leave their board but stay with the team: the Team view shows them under **Unassigned**, as they were, and you click one to give it to someone else. (The same happens when a member leaves.)
@@ -121,7 +121,7 @@ open Supabase → **SQL Editor** → **New query**, paste all of [`supabase/sche
 
 ### الاستخدام
 
-- **القائد:** تبويب **Team** بيعرض كروت كل عضو: *To do / In progress / Done*. عشان توزّع مهمة اكتب في الخانة اللي فوق، مثلاً `Prepare report friday 10am !1 @omar`، أو اختار الشخص من القائمة. دوس على أي كارت عشان تعدّله أو تنقله لحد تاني أو تمسحه. الكروت المخلّصة في آخر أسبوع بس اللي بتظهر، و**Show cards finished earlier** تحت بيعرضها كلها.
+- **القائد:** تبويب **Team** بيعرض كروت كل عضو: *To do / In progress / Done*. عشان توزّع مهمة اكتب في الخانة اللي فوق، مثلاً `Prepare report friday 10am !1 @omar`، أو اختار الشخص من القائمة. دوس على أي كارت عشان تعدّله أو تنقله لحد تاني أو تمسحه. الكروت المخلّصة في آخر أسبوع بس اللي بتظهر، و**Show cards finished earlier** تحت بيعرضها كلها. دوس على اسم أي عضو عشان تشوف الكارت بتاعه: كروته حسب الحالة، ونسبة اللي خلص في ميعاده، والمتأخر، وكام كارت خلّص كل أسبوع.
 - **العضو:** الكروت بتوصلك في أول عمود وعليها *From ‹اسم القائد›*. حرّكها بين الأعمدة وخلّصها، والقائد بيشوف التقدم. المنبهات والمهام الفرعية ومؤقت التركيز عليها بتفضل على جهازك.
 - **كود جديد:** من إعدادات الفريق، **New code** بيوقف الكود القديم. اللي في الفريق بيفضلوا فيه.
 - **شيل حد من الفريق:** من إعدادات الفريق دوس **Remove** جنب اسمه. كروت الفريق هتتشال من لوحته، بس هتفضل مع الفريق: هتلاقيها في صفحة Team تحت **Unassigned** زي ما هي، ودوس على أي واحد عشان تديه لحد تاني. (ونفس الكلام لو العضو خرج من الفريق بنفسه.)

@@ -112,6 +112,7 @@ const TEAM_ROUTES = {
   'POST /api/team/remove-member': b => team.removeMember(String(b.userId || '')),
   'POST /api/team/new-code': () => team.newCode(),
   'POST /api/team/older': () => team.showOlder(),
+  'POST /api/team/rename': b => team.rename(b.name),
   'POST /api/team/sync': async () => { await team.sync(); return team.status(); },
 };
 

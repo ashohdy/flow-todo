@@ -375,6 +375,33 @@
   .trow-h small{color:var(--muted);font-size:12.5px}
   .trow-h .btn{margin-left:auto;height:30px}
   .avatar.loose{background:var(--faint)}
+  .avatar svg{width:60%;height:60%}
+  .avatar.has-photo{background:var(--panel);overflow:hidden}
+  .avatar.has-photo img{width:100%;height:100%;object-fit:cover;display:block}
+  .avatar.sm{width:34px;height:34px;font-size:13px}
+  .avatar.lg{width:64px;height:64px;font-size:22px}
+  .avatar-btn{flex:none;padding:2px;border:1px solid var(--panel-b);border-radius:50%;background:var(--panel);cursor:pointer;display:grid;place-items:center}
+  .avatar-btn:hover{border-color:var(--accent)}
+  .avatar-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .tmember{display:inline-flex;align-items:center;gap:10px;padding:2px 8px 2px 2px;margin:-2px 0 -2px -2px;border:0;border-radius:999px;background:none;color:inherit;font:inherit;cursor:pointer}
+  .tmember:hover{background:var(--panel)}
+  .tmember:hover b{text-decoration:underline;text-underline-offset:3px}
+  #profileDlg,#memberDlg{width:min(540px,calc(100vw - 32px))}
+  .pf-head{display:flex;align-items:center;gap:14px;margin:4px 0 16px}
+  .pf-head .grow{min-width:0;display:flex;flex-direction:column;gap:3px}
+  .pf-head b{font-size:18px}
+  .pf-head small{color:var(--muted);font-size:12.5px;display:inline-flex;align-items:center;gap:6px}
+  .pf-head small svg{width:14px;height:14px}
+  .pf-edit{margin:0 0 16px;padding:14px;border-radius:14px;background:var(--panel);border:1px solid var(--panel-b)}
+  .pf-metrics{grid-template-columns:repeat(2,1fr);gap:10px}
+  .pf-metrics .metric{padding:12px 14px}
+  .pf-week{margin-top:12px}
+  .pf-week .bars{height:96px}
+  .pf-facts{margin:14px 0 0;display:grid;gap:8px}
+  .pf-facts div{display:flex;gap:12px;font-size:13px}
+  .pf-facts dt{color:var(--muted);min-width:120px}
+  .pf-facts dd{margin:0}
+  .m-list{display:grid;gap:6px;margin-bottom:8px}
   .trow.unassigned{border-style:dashed}
   .t-older{display:flex;justify-content:center;margin:6px 0 2px;color:var(--muted)}
   .tcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -503,6 +530,7 @@
       <button type="button" class="icon-btn" id="keysBtn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"></button>
       <button type="button" class="icon-btn" id="settingsBtn" aria-label="Settings" title="Settings"></button>
       <button type="button" class="icon-btn" id="themeBtn" aria-label="Switch light or dark theme" title="Light / dark"></button>
+      <button type="button" class="avatar-btn" id="profileBtn" aria-label="Profile" title="Profile"></button>
     </div>
   </header>
 
@@ -536,6 +564,8 @@
 
 <dialog id="settingsDlg" aria-labelledby="settingsH"><div class="dlg"><h2 id="settingsH">Settings <button type="button" class="col-tool x" data-close aria-label="Close" id="settingsX"></button></h2><div id="settingsBody"></div></div></dialog>
 <dialog id="alarmsDlg" aria-labelledby="alarmsH"><div class="dlg"><h2 id="alarmsH">Alarms <button type="button" class="col-tool x" data-close aria-label="Close" id="alarmsX"></button></h2><div id="alarmsBody"></div></div></dialog>
+<dialog id="profileDlg" aria-labelledby="profileH"><div class="dlg"><h2 id="profileH">Profile <button type="button" class="col-tool x" data-close aria-label="Close" id="profileX"></button></h2><div id="profileBody"></div></div></dialog>
+<dialog id="memberDlg" aria-labelledby="memberH"><div class="dlg"><h2 id="memberH">Team member <button type="button" class="col-tool x" data-close aria-label="Close" id="memberX"></button></h2><div id="memberBody"></div></div></dialog>
 <dialog id="teamDlg" aria-labelledby="teamH"><div class="dlg"><h2 id="teamH">Team <button type="button" class="col-tool x" data-close aria-label="Close" id="teamX"></button></h2><div id="teamBody"></div></div></dialog>
 <dialog id="tcardDlg" aria-labelledby="tcardH"><form class="dlg" id="tcardForm" autocomplete="off"><h2 id="tcardH">Team card <button type="button" class="col-tool x" data-close aria-label="Close" id="tcardX"></button></h2><div id="tcardBody"></div></form></dialog>
 <dialog id="keysDlg" aria-labelledby="keysH"><div class="dlg"><h2 id="keysH">Keyboard shortcuts <button type="button" class="col-tool x" data-close aria-label="Close" id="keysX"></button></h2>
@@ -781,6 +811,7 @@ const ICON = {
   chevL: sv('<path d="M15 6l-6 6 6 6"/>'),
   chevR: sv('<path d="M9 6l6 6-6 6"/>'),
   link: sv('<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>'),
+  user: sv('<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/>'),
   team: sv('<circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14c2.4.2 4 1.8 4.5 4.5"/>'),
   keys: sv('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>'),
   restore: sv('<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>'),
@@ -848,6 +879,9 @@ function normalize(s) {
   s.timer = s.timer && s.tasks.some(t => t.id === s.timer.id) && +s.timer.start ? { id: s.timer.id, start: +s.timer.start } : null;
   s.focusLog = Array.isArray(s.focusLog) ? s.focusLog.filter(f => f && +f.ms > 0).slice(-3000) : [];
   s.opSeq = Number(s.opSeq) || 0;
+  const pf = s.profile && typeof s.profile === 'object' ? s.profile : {};
+  s.profile = { name: String(pf.name ?? '').trim().slice(0, 60),
+    photo: typeof pf.photo === 'string' && pf.photo.length < 100000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(pf.photo) ? pf.photo : '' };
   s.routines = (Array.isArray(s.routines) ? s.routines : []).filter(r => r && typeof r === 'object').map(r => ({
     id: safeId(r.id), label: String(r.label ?? 'Alarm'), time: /^\d\d:\d\d$/.test(r.time) ? r.time : '09:00',
     days: Array.isArray(r.days) ? [...new Set(r.days.map(Number).filter(d => d >= 0 && d <= 6))] : [], on: r.on !== false,
@@ -1206,6 +1240,7 @@ function render() {
 function renderHeader() {
   const h = new Date().getHours();
   $('#greeting').textContent = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+  renderProfileBtn();
   const td = todayIso();
   const doneN = doneOn(td).length, left = openDue().length;
   const over = live().filter(t => !t.done && t.due && t.due < td).length;
@@ -1403,14 +1438,9 @@ function focusHTML() {
 /* ---- stats ---- */
 function statsHTML() {
   const td = todayIso();
-  const doneDays = new Map();
-  db.tasks.forEach(t => { if (t.done && t.doneAt) { const k = isoOf(t.doneAt); doneDays.set(k, (doneDays.get(k) || 0) + 1); } });
+  const doneDays = doneByDay(), { cur, best } = streaks(doneDays, td);
   const weekStartIso = weekDays(0)[0];
   let doneWeek = 0; doneDays.forEach((n, k) => { if (k >= weekStartIso && k <= td) doneWeek += n; });
-  let cur = 0, d = doneDays.has(td) ? td : shiftIso(td, -1);
-  while (doneDays.has(d)) { cur++; d = shiftIso(d, -1); }
-  let best = 0, run = 0, prev = null;
-  [...doneDays.keys()].sort().forEach(k => { run = prev && shiftIso(prev, 1) === k ? run + 1 : 1; best = Math.max(best, run); prev = k; });
   const running = db.timer ? Math.max(0, Date.now() - db.timer.start) : 0;
   const focusWeek = db.focusLog.filter(f => isoOf(f.start) >= weekStartIso).reduce((a, f) => a + f.ms, 0) + running;
   const overdue = live().filter(t => !t.done && t.due && t.due < td).length;
@@ -2323,6 +2353,7 @@ function setTeam(st) {
   if (ui.view === 'team') renderMain();
   if ($('#teamDlg').open && !tui.busy) renderTeamDlg();
   if ($('#settingsDlg').open) renderSettings();
+  if ($('#memberDlg').open) renderMember();
 }
 // Only leaders have the Team view: anyone else who had it saved gets the board back.
 function leaveTeamView() { ui.view = 'board'; lsSet('flow.view', 'board'); render(); }
@@ -2349,7 +2380,7 @@ function renderTeamDlg() {
         ${fld('tUrl', 'Project URL', 'placeholder="https://xxxx.supabase.co" required spellcheck="false"')}
         ${fld('tKey', 'Public (anon) key', 'placeholder="From Project Settings → API" required spellcheck="false"')}
         ${fld('tTeam', 'Team name', 'placeholder="e.g. Ops team" required maxlength="80" dir="auto"')}`) +
-      `${tui.mode === 'signin' ? '' : fld('tName', 'Your name', 'required maxlength="60" dir="auto" placeholder="As your team will see it"')}
+      `${tui.mode === 'signin' ? '' : fld('tName', 'Your name', `required maxlength="60" dir="auto" placeholder="As your team will see it" value="${esc(db.profile.name)}"`)}
       ${fld('tEmail', 'Email', 'type="email" required autocomplete="username"')}
       ${fld('tPass', 'Password', `type="password" required minlength="8" autocomplete="current-password"${tui.mode === 'signin' ? '' : ' placeholder="New here? Choose one, 8+ characters"'}`)}
       ${err}${go(tui.mode === 'signin' ? 'Sign in' : tui.mode === 'join' ? 'Join team' : 'Create team')}</form>`;
@@ -2407,6 +2438,7 @@ $('#teamBody').addEventListener('submit', async e => {
   try {
     const r = await teamCall(path, body);
     tui.busy = false; setTeam(r); renderTeamDlg();
+    if (!db.profile.name && r.name) commit(() => { db.profile.name = r.name; });   // the profile starts with the name you joined as
     toast(st.joined ? 'Signed in' : tui.mode === 'signin' ? `Signed in to ${r.teamName}` : tui.mode === 'join' ? `You joined ${r.teamName}` : `Team “${r.teamName}” created. Send the team code to your team.`);
   } catch (err) {
     tui.busy = false; tui.err = err.message; renderTeamDlg();
@@ -2472,7 +2504,7 @@ function teamRowsHTML() {
   const looseRows = loose.filter(recent);
   return alone + (looseRows.length ? row(open => `<div class="trow-h"><span class="avatar loose">?</span><b>Unassigned</b>
       <small>${open ? plural(open, 'open card') : 'Nothing open'} · from people who left. Click a card to give it to someone.</small></div>`, looseRows, ' unassigned') : '') +
-    members.map(m => row((open, done) => `<div class="trow-h"><span class="avatar">${esc(m.name.slice(0, 1).toUpperCase())}</span><b dir="auto">${esc(m.name)}</b>${m.id === st.userId ? '<small>you</small>' : ''}
+    members.map(m => row((open, done) => `<div class="trow-h"><button type="button" class="tmember" data-member="${esc(m.id)}" title="${esc(m.name)}: open their card">${avatarHTML(m.name, m.id === st.userId ? db.profile.photo : '')}<b dir="auto">${esc(m.name)}</b></button>${m.id === st.userId ? '<small>you</small>' : ''}
         <small>${open ? `${plural(open, 'open card')}` : 'Nothing open'}${done ? ` · ${done} ${doneWord}` : ''}</small>
         <button type="button" class="btn plain" data-assign-to="${esc(m.id)}">${ICON.plus}Assign</button></div>`, st.tasks.filter(t => t.assignee === m.id && recent(t)))).join('') +
     `<div class="t-older">${st.older ? '<small>Showing every finished card.</small>' : '<button type="button" class="btn plain" data-team-older>Show cards finished earlier</button>'}</div>` +
@@ -2530,6 +2562,8 @@ main.addEventListener('submit', async e => {
   $('#assignText').focus();
 });
 main.addEventListener('click', async e => {
+  const mb = e.target.closest('[data-member]');
+  if (mb) return openMember(mb.dataset.member);
   if (e.target.closest('[data-team-older]')) { try { setTeam(await teamCall('/api/team/older')); } catch (err) { toast(err.message); } return; }
   const a = e.target.closest('[data-assign-to]');
   if (a) { $('#assignWho').value = a.dataset.assignTo; $('#assignText').focus(); $('#assignForm').scrollIntoView({ block: 'nearest' }); return; }
@@ -2569,6 +2603,198 @@ $('#tcardForm').addEventListener('submit', async e => {
 // The leader's view and the dialog refresh every few seconds; the app gets live updates from the server.
 setInterval(() => { if (ui.view === 'team' || $('#teamDlg').open) loadTeam(); }, 4000);
 setInterval(loadTeam, 30000);
+
+/* ---- Member card (leader): one person's cards and how they're going ---- */
+let memberOpen = '';
+async function openMember(id) {
+  memberOpen = id; tui.delArm = '';
+  renderMember(); $('#memberDlg').showModal();
+  // The totals need every finished card, not just the last two weeks.
+  if (!teamS.older) { try { setTeam(await teamCall('/api/team/older')); } catch {} }
+}
+function ago(ms) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : dayLabel(isoOf(ms));
+}
+function renderMember() {
+  const st = teamS, m = st && st.members.find(x => x.id === memberOpen);
+  if (!m) { if ($('#memberDlg').open) $('#memberDlg').close(); return; }
+  const td = todayIso(), mine = st.tasks.filter(t => t.assignee === m.id), me = m.id === st.userId;
+  const n = s => mine.filter(t => t.status === s).length;
+  const done = mine.filter(t => t.status === 'done' && t.doneAt);
+  const dated = done.filter(t => t.due);
+  const onTime = dated.length ? Math.round((dated.filter(t => isoOf(Date.parse(t.doneAt)) <= t.due).length / dated.length) * 100) : null;
+  const overdue = mine.filter(t => t.status !== 'done' && t.due && t.due < td);
+  const last = Math.max(0, ...mine.map(t => Date.parse(t.updatedAt) || 0));
+  // The last four 7-day spans, oldest first.
+  const weeks = ['3 weeks ago', '2 weeks ago', 'Last week', 'This week'].map((label, j) => { const i = 3 - j, from = shiftIso(td, -7 * i - 6), to = shiftIso(td, -7 * i);
+    return { label, n: done.filter(t => { const k = isoOf(Date.parse(t.doneAt)); return k >= from && k <= to; }).length }; });
+  const max = Math.max(1, ...weeks.map(w => w.n));
+  const metric = (label, val, note) => `<div class="metric"><small>${label}</small><b>${val}</b><span>${note}</span></div>`;
+  $('#memberBody').innerHTML = `<div class="pf-head">${avatarHTML(m.name, me ? db.profile.photo : '', 'lg')}
+      <div class="grow"><b dir="auto">${esc(m.name)}</b><small>${m.role === 'leader' ? 'Team leader' : 'Member'}${me ? ' · you' : ''}${m.joinedAt ? ` · joined ${esc(dayInText(isoOf(Date.parse(m.joinedAt))))}` : ''}</small></div></div>
+    <div class="metrics pf-metrics">
+      ${metric('To do', n('todo'), overdue.length ? `<span class="overdue">${overdue.length} overdue</span>` : 'nothing overdue')}
+      ${metric('In progress', n('doing'), 'being worked on')}
+      ${metric('Done', n('done'), st.older ? 'all time' : 'last 2 weeks')}
+      ${metric('On time', onTime === null ? '—' : onTime + '%', onTime === null ? 'no dated cards done yet' : `of ${plural(dated.length, 'dated card')}`)}
+    </div>
+    <div class="panelbox pf-week"><h3>Finished per week</h3><div class="bars">${weeks.map(w => `<div class="bcol" title="${w.label}: ${plural(w.n, 'card')}"><em>${w.n || ''}</em><div class="bar ${w.n ? '' : 'zero'} ${w.label === 'This week' ? 'now' : ''}" style="height:${w.n ? Math.max(8, (w.n / max) * 100) : 3}%"></div><small>${w.label}</small></div>`).join('')}</div></div>
+    ${overdue.length ? `<h3>Overdue</h3><div class="m-list">${overdue.map(t => `<button type="button" class="tcard p${t.prio}" data-mtid="${esc(t.id)}"><span class="tt" dir="auto">${esc(t.title)}</span><small class="overdue">${esc(dayLabel(t.due, { short: true }))}</small></button>`).join('')}</div>` : ''}
+    <p class="hint">${last ? `Last card change ${esc(ago(last))}.` : 'No cards yet.'}</p>
+    <div class="btn-row"><button type="button" class="btn primary" data-mact="assign">${ICON.plus}Assign a card</button>
+      ${m.role === 'member' ? `<span class="spacer"></span><button type="button" class="btn plain danger" data-mact="remove">${tui.delArm === 'm:' + m.id ? 'Click again to remove' : 'Remove from team'}</button>` : ''}</div>
+    ${tui.delArm === 'm:' + m.id ? '<p class="hint">Their cards stay in the Team view under <b>Unassigned</b>.</p>' : ''}`;
+}
+$('#memberBody').addEventListener('click', async e => {
+  const c = e.target.closest('[data-mtid]');
+  if (c) { $('#memberDlg').close(); return openTeamCard(c.dataset.mtid); }
+  const b = e.target.closest('[data-mact]'); if (!b) return;
+  if (b.dataset.mact === 'assign') {
+    $('#memberDlg').close();
+    if (ui.view !== 'team') { ui.view = 'team'; lsSet('flow.view', 'team'); render(); }
+    $('#assignWho').value = memberOpen; $('#assignText').focus();
+    return;
+  }
+  if (tui.delArm !== 'm:' + memberOpen) { tui.delArm = 'm:' + memberOpen; return renderMember(); }
+  tui.delArm = '';
+  const name = memberName(memberOpen);
+  try { setTeam(await teamCall('/api/team/remove-member', { userId: memberOpen })); $('#memberDlg').close(); toast(`${name} was removed from the team`); }
+  catch (err) { toast(err.message); renderMember(); }
+});
+
+/* =================== profile =================== */
+// Your name and photo (kept in tasks.json, on this PC) and what you've done in Flow. In a team, the
+// name is also the one your team sees; the photo never leaves this PC.
+const pfui = { edit: false, photo: null, err: '' };
+// Declarations, not consts: the header draws the profile button before this part of the script has run.
+function myName() { return db.profile.name || (teamS && teamS.joined ? teamS.name : ''); }
+function initials(n) { return String(n || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => [...w][0].toUpperCase()).join(''); }
+// A round picture: the photo when there is one, else initials, else a person outline.
+function avatarHTML(name, photo, cls = '') {
+  if (photo) return `<span class="avatar has-photo ${cls}"><img src="${esc(photo)}" alt=""></span>`;
+  const i = initials(name);
+  return `<span class="avatar ${cls}">${i ? esc(i) : ICON.user}</span>`;
+}
+function renderProfileBtn() {
+  const b = $('#profileBtn'); if (!b) return;
+  const n = myName();
+  b.innerHTML = avatarHTML(n, db.profile.photo, 'sm');
+  b.title = n ? `Profile · ${n}` : 'Profile';
+}
+
+/** Cards finished per day, and the streaks they make (shared with the Stats view). */
+function doneByDay() {
+  const m = new Map();
+  db.tasks.forEach(t => { if (t.done && t.doneAt) { const k = isoOf(t.doneAt); m.set(k, (m.get(k) || 0) + 1); } });
+  return m;
+}
+function streaks(days, td = todayIso()) {
+  let cur = 0, d = days.has(td) ? td : shiftIso(td, -1);
+  while (days.has(d)) { cur++; d = shiftIso(d, -1); }
+  let best = 0, run = 0, prev = null;
+  [...days.keys()].sort().forEach(k => { run = prev && shiftIso(prev, 1) === k ? run + 1 : 1; best = Math.max(best, run); prev = k; });
+  return { cur, best };
+}
+
+// "today" mid-sentence, a date otherwise.
+function dayInText(k) { const l = dayLabel(k); return /^(Today|Yesterday|Tomorrow)$/.test(l) ? l.toLowerCase() : l; }
+const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function profileHTML() {
+  const td = todayIso(), days = doneByDay(), { cur, best } = streaks(days, td);
+  const doneAll = db.tasks.filter(t => t.done).length;
+  const weekStartIso = weekDays(0)[0];
+  let doneWeek = 0; days.forEach((n, k) => { if (k >= weekStartIso && k <= td) doneWeek += n; });
+  const monthIso = td.slice(0, 8) + '01';
+  const running = db.timer ? Math.max(0, Date.now() - db.timer.start) : 0;
+  const focusMonth = db.focusLog.filter(f => isoOf(f.start) >= monthIso).reduce((a, f) => a + f.ms, 0) + running;
+  const metric = (label, val, note) => `<div class="metric"><small>${label}</small><b>${val}</b><span>${note}</span></div>`;
+
+  const week = Array.from({ length: 7 }, (_, i) => shiftIso(td, i - 6));
+  const max = Math.max(1, ...week.map(k => days.get(k) || 0));
+  const bars = week.map(k => { const n = days.get(k) || 0, dd = parseIso(k);
+    return `<div class="bcol" title="${dayLabel(k)}: ${plural(n, 'card')} done"><em>${n || ''}</em><div class="bar ${n ? '' : 'zero'} ${k === td ? 'now' : ''}" style="height:${n ? Math.max(8, (n / max) * 100) : 3}%"></div><small>${k === td ? 'Today' : dd.toLocaleDateString('en-GB', { weekday: 'short' })}</small></div>`; }).join('');
+
+  // Facts, each shown only once there is something to say.
+  const facts = [];
+  const perDay = [0, 0, 0, 0, 0, 0, 0];
+  days.forEach((n, k) => { perDay[parseIso(k).getDay()] += n; });
+  if (doneAll >= 3) facts.push(['Busiest day', WEEKDAY[perDay.indexOf(Math.max(...perDay))]]);
+  const byProject = db.projects.map(p => ({ p, n: db.tasks.filter(t => t.done && t.project === p.id).length })).sort((a, b) => b.n - a.n);
+  if (byProject[0] && byProject[0].n) facts.push(['Top project', `${esc(byProject[0].p.name)} · ${Math.round((byProject[0].n / doneAll) * 100)}% of finished cards`]);
+  const dated = db.tasks.filter(t => t.done && t.doneAt && t.due);
+  if (dated.length >= 3) facts.push(['On time', `${Math.round((dated.filter(t => isoOf(t.doneAt) <= t.due).length / dated.length) * 100)}% of cards with a date were finished by it`]);
+  const first = Math.min(...db.tasks.map(t => +t.createdAt || Date.now()), Date.now());
+  facts.push(['Using Flow since', esc(dayLabel(isoOf(first)))]);
+
+  const st = teamS && teamS.joined ? teamS : null;
+  const n = myName(), photo = pfui.edit && pfui.photo !== null ? pfui.photo : db.profile.photo;
+  const head = `<div class="pf-head">${avatarHTML(n, photo, 'lg')}
+      <div class="grow"><b dir="auto">${n ? esc(n) : 'Add your name'}</b>
+        <small>${st ? `${ICON.team}${esc(st.teamName)} · ${st.role === 'leader' ? 'Team leader' : 'Member'}` : 'Not in a team'}</small></div>
+      ${pfui.edit ? '' : `<button type="button" class="btn" data-pf="edit">Edit</button>`}</div>`;
+  const edit = !pfui.edit ? '' : `<form class="pf-edit" id="pfForm" autocomplete="off">
+      <label class="tf"><span>Your name</span><input class="field" id="pfName" maxlength="60" dir="auto" value="${esc(n)}" placeholder="e.g. Sara Ali"></label>
+      <p class="hint">${st ? 'Your team sees this name.' : 'Shown on your board, and used when you join a team.'}</p>
+      <div class="btn-row"><button type="button" class="btn" data-pf="photo">${photo ? 'Change photo' : 'Add a photo'}</button>${photo ? '<button type="button" class="btn plain" data-pf="nophoto">Remove photo</button>' : ''}
+        <input type="file" id="pfFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden></div>
+      <p class="hint">Your photo stays on this PC. Your team sees your initials.</p>
+      <p class="t-err" role="alert">${esc(pfui.err)}</p>
+      <div class="btn-row"><span class="spacer"></span><button type="button" class="btn plain" data-pf="cancel">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`;
+  return `${head}${edit}
+    <div class="metrics pf-metrics">
+      ${metric('Cards finished', doneAll, 'since you started')}
+      ${metric('This week', doneWeek, 'since ' + dayInText(weekStartIso))}
+      ${metric('Streak', plural(cur, 'day'), `best ${plural(best, 'day')}`)}
+      ${metric('Focus this month', fmtMin(focusMonth), `${db.focusLog.filter(f => isoOf(f.start) >= monthIso).length} sessions`)}
+    </div>
+    <div class="panelbox pf-week"><h3>Last 7 days</h3><div class="bars">${bars}</div></div>
+    <dl class="pf-facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+}
+function renderProfile() { $('#profileBody').innerHTML = profileHTML(); }
+function openProfile() { Object.assign(pfui, { edit: false, photo: null, err: '' }); renderProfile(); $('#profileDlg').showModal(); }
+$('#profileBtn').addEventListener('click', openProfile);
+
+// A small square JPEG (128 px), so tasks.json stays light.
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const S = 128, c = document.createElement('canvas'), k = Math.min(img.naturalWidth, img.naturalHeight);
+    c.width = c.height = S;
+    c.getContext('2d').drawImage(img, (img.naturalWidth - k) / 2, (img.naturalHeight - k) / 2, k, k, 0, 0, S, S);
+    return c.toDataURL('image/jpeg', 0.85);
+  } finally { URL.revokeObjectURL(url); }
+}
+$('#profileBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-pf]'); if (!b) return;
+  const a = b.dataset.pf, keep = $('#pfName')?.value;
+  if (a === 'edit') Object.assign(pfui, { edit: true, photo: null, err: '' });
+  else if (a === 'cancel') Object.assign(pfui, { edit: false, photo: null, err: '' });
+  else if (a === 'photo') return $('#pfFile').click();
+  else if (a === 'nophoto') pfui.photo = '';
+  renderProfile();
+  if (keep != null && $('#pfName')) $('#pfName').value = keep;
+  if (a === 'edit') $('#pfName')?.focus();
+});
+$('#profileBody').addEventListener('change', async e => {
+  if (e.target.id !== 'pfFile' || !e.target.files[0]) return;
+  const keep = $('#pfName').value;
+  try { pfui.photo = await shrinkPhoto(e.target.files[0]); pfui.err = ''; } catch { pfui.err = 'That picture couldn’t be read. Try a JPG or PNG.'; }
+  renderProfile(); $('#pfName').value = keep;
+});
+$('#profileBody').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('#pfName').value.trim().slice(0, 60), photo = pfui.photo !== null ? pfui.photo : db.profile.photo;
+  const st = teamS && teamS.joined ? teamS : null;
+  if (st && !name) { pfui.err = 'Your team needs a name for you.'; return renderProfile(); }
+  if (st && name !== st.name) {
+    try { setTeam(await teamCall('/api/team/rename', { name })); } catch (err) { pfui.err = err.message; renderProfile(); $('#pfName').value = name; return; }
+  }
+  commit(() => { db.profile.name = name; db.profile.photo = photo; }, { toast: 'Profile saved' });
+  Object.assign(pfui, { edit: false, photo: null, err: '' });
+  renderProfile();
+});
 
 /* =================== alarms dialog =================== */
 // "Coming up" comes from the desktop app, which rings the alarms; routine alarms are kept in db.routines.
@@ -2626,7 +2852,7 @@ $('#alarmsBody').addEventListener('change', e => {
   if (f.dataset.rf === 'label') routineCommit(() => { r.label = f.value.trim() || 'Alarm'; });
   else if (/^\d\d:\d\d$/.test(f.value)) routineCommit(() => { r.time = f.value; r.since = Date.now(); });
 });
-['#settingsDlg', '#keysDlg', '#alarmsDlg', '#teamDlg', '#tcardDlg'].forEach(s => $(s).addEventListener('click', e => { if (e.target === e.currentTarget || e.target.closest('[data-close]')) e.currentTarget.close(); }));
+['#settingsDlg', '#keysDlg', '#alarmsDlg', '#teamDlg', '#tcardDlg', '#profileDlg', '#memberDlg'].forEach(s => $(s).addEventListener('click', e => { if (e.target === e.currentTarget || e.target.closest('[data-close]')) e.currentTarget.close(); }));
 $('#settingsBody').addEventListener('click', e => {
   const s = e.target.closest('[data-set]');
   if (s) { const k = s.dataset.set; db.settings[k] = k === 'weekStart' ? +s.dataset.val : s.dataset.val; save(); renderSettings(); render(); return; }
