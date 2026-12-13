@@ -14,6 +14,8 @@ function fakeBackend(file) {
   const leaderOf = (s, t) => s.teams.some(x => x.id === t && x.leader === uid);
   const memberOf = (s, t) => s.members.some(m => m.team_id === t && m.user_id === uid);
   const change = fn => { const s = read(); const r = fn(s); write(s); return r; };
+  const live = x => !x.deleted_at;
+  const DAY = 86400000, LEADER_DONE_DAYS = 14;
 
   return {
     async signIn(email, password, { create = true } = {}) {
@@ -51,8 +53,11 @@ function fakeBackend(file) {
     async inviteCode(t) { const s = read(); return leaderOf(s, t) ? s.teams.find(x => x.id === t).invite_code : null; },
     async newInviteCode(t) { return change(s => { if (!leaderOf(s, t)) throw new Error('Only the team leader can do that'); const x = s.teams.find(y => y.id === t); x.invite_code = code(); return x.invite_code; }); },
     async members(t) { me(); const s = read(); return memberOf(s, t) ? s.members.filter(m => m.team_id === t).map(({ user_id, name, role }) => ({ user_id, name, role })) : []; },
-    async myTasks(t) { me(); return read().tasks.filter(x => x.team_id === t && x.assignee === uid); },
-    async teamTasks(t) { const s = read(); return leaderOf(s, t) ? s.tasks.filter(x => x.team_id === t) : []; },
+    async myTasks(t) { me(); return read().tasks.filter(x => x.team_id === t && x.assignee === uid && live(x)); },
+    async teamTasks(t, { older = false } = {}) {
+      const s = read(), since = Date.now() - LEADER_DONE_DAYS * DAY;
+      return leaderOf(s, t) ? s.tasks.filter(x => x.team_id === t && live(x) && (older || x.status !== 'done' || Date.parse(x.done_at) >= since)) : [];
+    },
     async insertTask(row) {
       change(s => {
         if (!leaderOf(s, row.team_id)) throw new Error('new row violates row-level security policy');
@@ -61,11 +66,24 @@ function fakeBackend(file) {
         s.tasks.unshift({ id: id(), status: 'todo', notes: '', created_by: uid, created_at: now, updated_at: now, done_at: null, ...row });
       });
     },
-    async updateTask(tid, f) { change(s => { const x = s.tasks.find(y => y.id === tid); if (x && leaderOf(s, x.team_id)) Object.assign(x, f, { updated_at: new Date().toISOString() }); }); },
-    async deleteTask(tid) { change(s => { s.tasks = s.tasks.filter(x => !(x.id === tid && leaderOf(s, x.team_id))); }); },
+    async updateTask(tid, f) {
+      change(s => {
+        const x = s.tasks.find(y => y.id === tid);
+        if (!x || !leaderOf(s, x.team_id)) return;
+        if (f.assignee && !s.members.some(m => m.team_id === x.team_id && m.user_id === f.assignee)) throw new Error('violates foreign key constraint');
+        Object.assign(x, f, { updated_at: new Date().toISOString() });
+      });
+    },
+    async deleteTask(tid) {
+      change(s => {
+        const x = s.tasks.find(y => y.id === tid && leaderOf(s, y.team_id));
+        if (x) x.deleted_at = new Date().toISOString();
+        s.tasks = s.tasks.filter(y => !(y.deleted_at && Date.parse(y.deleted_at) < Date.now() - DAY && leaderOf(s, y.team_id)));
+      });
+    },
     async setStatus(tid, status) {
       change(s => {
-        const x = s.tasks.find(y => y.id === tid && y.assignee === me());
+        const x = s.tasks.find(y => y.id === tid && y.assignee === me() && live(y));
         if (!x) throw new Error('That card isn\'t assigned to you');
         x.status = status; x.done_at = status === 'done' ? new Date().toISOString() : null;
       });
@@ -75,7 +93,7 @@ function fakeBackend(file) {
         const m = s.members.find(x => x.team_id === t && x.user_id === u);
         if (!m || m.role !== 'member' || !(u === uid || leaderOf(s, t))) return;
         s.members = s.members.filter(x => x !== m);
-        s.tasks = s.tasks.filter(x => !(x.team_id === t && x.assignee === u));
+        for (const x of s.tasks) if (x.team_id === t && x.assignee === u) x.assignee = null;   // kept, unassigned
       });
     },
     subscribe(t, cb) {

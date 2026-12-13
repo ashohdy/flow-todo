@@ -177,11 +177,13 @@ class Store {
       .filter(({ t }) => !t.done && !t.archived && t.due && t.due <= td && !pend.has(String(t.id)))
       .map(({ t, i }) => ({
         id: String(t.id), title: String(t.title || ''), due: t.due, time: t.time || '', prio: +t.prio || 0,
-        overdue: t.due < td,
+        overdue: t.due < td, team: !!t.team,
         sort: `${t.due < td ? '0' + t.due : '1'}|${t.time || '99:99'}|${String(i).padStart(6, '0')}`,
       }))
       .sort((a, b) => (a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0));
   }
+  /** Today's open cards the wrap-up may move to tomorrow: not team cards, whose dates are the leader's. */
+  movableCount() { return this.todayTasks().filter(t => !t.team).length; }
   doneTodayCount() {
     if (!this.view) return 0;
     const td = this.today();

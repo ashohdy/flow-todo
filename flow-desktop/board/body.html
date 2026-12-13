@@ -594,10 +594,10 @@ function renderWrap() {
   const box = $('#wrap'), s = db.settings;
   const hm = new Date().toTimeString().slice(0, 5);
   if (!s.wrapUp || s.wrapDay === todayIso() || hm < s.wrapUp) { box.hidden = true; box.innerHTML = ''; return; }
-  const doneN = doneOn(todayIso()).length, left = openDue().length;
+  const doneN = doneOn(todayIso()).length, left = openDue().length, movable = openDue().filter(t => !teamCard(t)).length;   // the leader sets team dates
   box.hidden = false;
   box.innerHTML = `<div class="wrap">${ICON.moonWrap}<div class="grow"><b>Daily wrap-up</b> <span class="sub">· ${plural(doneN, 'card')} done today${left ? ` · ${left} still open` : ' · all clear'}</span></div>
-    ${left ? `<button type="button" class="btn primary" data-wrap="move">Move ${left} to tomorrow</button>` : ''}
+    ${movable ? `<button type="button" class="btn primary" data-wrap="move">Move ${movable} to tomorrow</button>` : ''}
     <button type="button" class="btn plain" data-wrap="dismiss">${left ? 'Not now' : 'Close'}</button></div>`;
 }
 
@@ -1614,9 +1614,37 @@ function desktopSettings() {
     <p class="hint">To use the same cards on another PC, choose a folder in OneDrive or Dropbox here, then choose the same folder on the other PC.</p>
     <h3>Team</h3>
     <p class="hint">${teamS && teamS.joined ? `<span class="sync-dot${teamS.online ? '' : ' off'}"></span>${esc(teamS.teamName)}, ${teamS.role === 'leader' ? 'you’re the leader' : 'you’re a member'}${teamS.error ? ` · ${esc(teamS.error)}` : ''}` : 'Get cards from your team leader on this board, or lead a team and assign cards.'}</p>
-    <div class="btn-row"><button type="button" class="btn" data-team="dlg">${ICON.team}${teamS && teamS.joined ? 'Team settings…' : 'Join or create a team…'}</button></div>`;
+    <div class="btn-row"><button type="button" class="btn" data-team="dlg">${ICON.team}${teamS && teamS.joined ? 'Team settings…' : 'Join or create a team…'}</button></div>
+    <h3>Updates</h3>${updateHTML()}`;
 }
-$('#settingsBtn').addEventListener('click', () => { renderSettings(); $('#settingsDlg').showModal(); });
+// New versions download by themselves and install when Flow quits (desktop app, installed copy only).
+let upd = null;
+function updateHTML() {
+  const u = upd || { state: 'idle', version: '' };
+  const line = {
+    off: 'Automatic updates work in the installed Flow.',
+    idle: 'Flow checks for new versions by itself.',
+    checking: 'Checking for a new version…',
+    current: 'You have the latest version.',
+    downloading: `Downloading Flow ${esc(u.next || '')}${u.percent ? ` (${u.percent}%)` : ''}… It installs when you quit Flow.`,
+    ready: `<b style="color:var(--text)">Flow ${esc(u.next || '')} is ready.</b> It installs when you quit Flow, or restart now.`,
+    error: `${esc(u.error || 'Couldn’t check for updates.')} Flow tries again later.`,
+  }[u.state] || '';
+  const btn = u.state === 'ready' ? `<button type="button" class="btn primary" data-upd="install">Restart to update</button>`
+    : u.state === 'off' || u.state === 'checking' || u.state === 'downloading' ? '' : `<button type="button" class="btn" data-upd="check">Check now</button>`;
+  return `<p class="hint">${u.version ? `Version ${esc(u.version)}. ` : ''}${line}</p>${btn ? `<div class="btn-row">${btn}</div>` : ''}`;
+}
+async function loadUpdate(path, method) {
+  try { const r = await api(path, method ? { method } : {}); if (r.status === 200) upd = r.body; else if (r.body && r.body.error) toast(r.body.error); } catch {}
+  if ($('#settingsDlg').open) renderSettings();
+}
+$('#settingsBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-upd]'); if (!b) return;
+  if (b.dataset.upd === 'install') { b.disabled = true; b.textContent = 'Restarting…'; loadUpdate('/api/update/install', 'POST'); }
+  else { upd = { ...(upd || {}), state: 'checking' }; renderSettings(); loadUpdate('/api/update/check', 'POST'); }
+});
+$('#settingsBtn').addEventListener('click', () => { renderSettings(); $('#settingsDlg').showModal(); if (PIN && PIN.desktop) loadUpdate('/api/update'); });
+setInterval(() => { if ($('#settingsDlg').open && PIN && PIN.desktop && upd && ['checking', 'downloading'].includes(upd.state)) loadUpdate('/api/update'); }, 2000);
 $('#keysBtn').addEventListener('click', () => $('#keysDlg').showModal());
 
 /*FLOW-TEAM*/

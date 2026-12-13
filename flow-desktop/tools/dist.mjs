@@ -16,7 +16,7 @@ if (root.length > 90) {
   console.log(`Building through ${drive} (the project path is long)`);
 }
 try {
-  const r = spawnSync('npx', ['electron-builder', '--win', 'nsis', '--x64'], { cwd, stdio: 'inherit', shell: true });
+  const r = spawnSync('npx', ['electron-builder', '--win', 'nsis', '--x64', '--publish', 'never'], { cwd, stdio: 'inherit', shell: true });
   process.exitCode = r.status ?? 1;
 } finally {
   if (drive) execFileSync('subst', [drive, '/D']);

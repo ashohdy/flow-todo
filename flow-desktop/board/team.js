@@ -70,9 +70,9 @@ function renderTeamDlg() {
     const ms = st.members || [];
     h += `<h3>Members <span class="hint">${ms.length}</span></h3><ul class="mlist">${ms.map(m => `<li><span class="avatar">${esc((m.name || '?').slice(0, 1).toUpperCase())}</span><span dir="auto">${esc(m.name)}</span>${m.role === 'leader' ? '<small>leader</small>' : ''}${m.id === st.userId ? '<small>you</small>' : ''}
         ${st.role === 'leader' && m.role !== 'leader' ? `<button type="button" class="btn plain danger" data-tact="kick" data-uid="${esc(m.id)}">${tui.delArm === m.id ? 'Click again to remove' : 'Remove'}</button>` : ''}</li>`).join('')}</ul>
-      ${st.role === 'leader' && tui.delArm && tui.delArm !== 'leave' ? `<p class="hint">Removing someone also deletes the cards assigned to them, done ones included.</p>` : ''}
+      ${st.role === 'leader' && tui.delArm && tui.delArm !== 'leave' ? `<p class="hint">Their cards stay in the Team view under <b>Unassigned</b>, for you to give to someone else.</p>` : ''}
       ${err}<div class="btn-row"><button type="button" class="btn" data-tact="logout">Sign out</button>${st.role === 'member' ? `<button type="button" class="btn danger" data-tact="leave">${tui.delArm === 'leave' ? 'Click again to leave' : 'Leave team'}</button>` : ''}</div>
-      <p class="hint">Signing out takes the team’s cards off this PC; you stay in the team, and they come back when you sign in.${st.role === 'member' ? ' Leaving also deletes them from the team.' : ''}</p>`;
+      <p class="hint">Signing out takes the team’s cards off this PC; you stay in the team, and they come back when you sign in.${st.role === 'member' ? ' Leaving hands your cards back to your team leader.' : ''}</p>`;
   }
   $('#teamBody').innerHTML = h;
 }
@@ -135,7 +135,9 @@ $('#teamBody').addEventListener('input', e => {
 
 /* ---- Team view (leader) ---- */
 const TSTAT = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done']];
-const memberName = id => (teamS.members.find(m => m.id === id) || {}).name || 'Someone';
+const memberName = id => (teamS.members.find(m => m.id === id) || {}).name || 'Nobody';
+// Cards whose person left or was removed: the server keeps them with no one assigned.
+const unassigned = st => st.tasks.filter(t => !st.members.some(m => m.id === t.assignee));
 function teamHTML() {
   return `<div class="team-view" data-skey="team">
     <form class="assign" id="assignForm" autocomplete="off">
@@ -155,21 +157,28 @@ function memberOptions(sel) {
   return `<option value="">Who?</option>` + teamS.members.map(m => `<option value="${esc(m.id)}"${m.id === sel ? ' selected' : ''}>${esc(m.name)}${m.id === teamS.userId ? ' (me)' : ''}</option>`).join('');
 }
 function teamRowsHTML() {
-  const weekAgo = Date.now() - 7 * 864e5;
-  const st = teamS, td = todayIso();
-  if (st.members.length < 2) return `<div class="t-empty">${ICON.team}<b>Nobody else is in the team yet</b><span>Send them the team code from <button type="button" class="link" data-team="dlg">Team settings</button>.</span></div>`;
+  const weekAgo = st => st.older ? 0 : Date.now() - 7 * 864e5;
+  const st = teamS, td = todayIso(), loose = unassigned(st);
+  const alone = st.members.length < 2 ? `<div class="t-empty">${ICON.team}<b>Nobody else is in the team yet</b><span>Send them the team code from <button type="button" class="link" data-team="dlg">Team settings</button>.</span></div>` : '';
+  if (alone && !st.tasks.length) return alone;
   const tcard = t => { const over = t.status !== 'done' && t.due && t.due < td;
     return `<button type="button" class="tcard p${t.prio}" data-tid="${esc(t.id)}" title="Edit"><span class="tt" dir="auto">${esc(t.title)}</span>${t.due ? `<small class="${over ? 'overdue' : ''}">${esc(dayLabel(t.due, { short: true }))}${t.time ? ' · ' + fmtTime(t.time) : ''}</small>` : ''}</button>`; };
   const members = [...st.members].sort((a, b) => (a.role === 'leader') - (b.role === 'leader'));
-  return members.map(m => {
-    const mine = st.tasks.filter(t => t.assignee === m.id && (t.status !== 'done' || !t.doneAt || Date.parse(t.doneAt) > weekAgo));
-    const by = s => mine.filter(t => t.status === s);
-    const open = mine.filter(t => t.status !== 'done').length;
-    return `<section class="trow"><div class="trow-h"><span class="avatar">${esc(m.name.slice(0, 1).toUpperCase())}</span><b dir="auto">${esc(m.name)}</b>${m.id === st.userId ? '<small>you</small>' : ''}
-        <small>${open ? `${plural(open, 'open card')}` : 'Nothing open'}${by('done').length ? ` · ${by('done').length} done this week` : ''}</small>
-        <button type="button" class="btn plain" data-assign-to="${esc(m.id)}">${ICON.plus}Assign</button></div>
+  const recent = t => t.status !== 'done' || !t.doneAt || Date.parse(t.doneAt) > weekAgo(st);
+  const row = (head, cards, cls = '') => {
+    const by = s => cards.filter(t => t.status === s);
+    return `<section class="trow${cls}">${head(cards.filter(t => t.status !== 'done').length, by('done').length)}
       <div class="tcols">${TSTAT.map(([s, label]) => `<div class="tcol ${s}"><h4>${label} <span>${by(s).length || ''}</span></h4>${by(s).map(tcard).join('') || '<div class="tnone">—</div>'}</div>`).join('')}</div></section>`;
-  }).join('') + (st.error ? `<p class="hint"><span class="sync-dot off"></span>${esc(st.error)}</p>` : '');
+  };
+  const doneWord = st.older ? 'done' : 'done this week';
+  const looseRows = loose.filter(recent);
+  return alone + (looseRows.length ? row(open => `<div class="trow-h"><span class="avatar loose">?</span><b>Unassigned</b>
+      <small>${open ? plural(open, 'open card') : 'Nothing open'} · from people who left. Click a card to give it to someone.</small></div>`, looseRows, ' unassigned') : '') +
+    members.map(m => row((open, done) => `<div class="trow-h"><span class="avatar">${esc(m.name.slice(0, 1).toUpperCase())}</span><b dir="auto">${esc(m.name)}</b>${m.id === st.userId ? '<small>you</small>' : ''}
+        <small>${open ? `${plural(open, 'open card')}` : 'Nothing open'}${done ? ` · ${done} ${doneWord}` : ''}</small>
+        <button type="button" class="btn plain" data-assign-to="${esc(m.id)}">${ICON.plus}Assign</button></div>`, st.tasks.filter(t => t.assignee === m.id && recent(t)))).join('') +
+    `<div class="t-older">${st.older ? '<small>Showing every finished card.</small>' : '<button type="button" class="btn plain" data-team-older>Show cards finished earlier</button>'}</div>` +
+    (st.error ? `<p class="hint"><span class="sync-dot off"></span>${esc(st.error)}</p>` : '');
 }
 function renderTeamRows() {
   const rows = $('#teamRows'); if (!rows) return;
@@ -222,7 +231,8 @@ main.addEventListener('submit', async e => {
   } catch (err) { toast(err.message); }
   $('#assignText').focus();
 });
-main.addEventListener('click', e => {
+main.addEventListener('click', async e => {
+  if (e.target.closest('[data-team-older]')) { try { setTeam(await teamCall('/api/team/older')); } catch (err) { toast(err.message); } return; }
   const a = e.target.closest('[data-assign-to]');
   if (a) { $('#assignWho').value = a.dataset.assignTo; $('#assignText').focus(); $('#assignForm').scrollIntoView({ block: 'nearest' }); return; }
   const c = e.target.closest('[data-tid]');
@@ -233,11 +243,11 @@ function openTeamCard(id) {
   tui.delArm = '';
   $('#tcardBody').innerHTML = `<input type="hidden" id="tcId" value="${esc(t.id)}">
     <label class="tf"><span>Title</span><input class="field" id="tcTitle" value="${esc(t.title)}" required maxlength="500" dir="auto"></label>
-    <label class="tf"><span>Assigned to</span><select class="field" id="tcWho">${teamS.members.map(m => `<option value="${esc(m.id)}"${m.id === t.assignee ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+    <label class="tf"><span>Assigned to</span><select class="field" id="tcWho">${teamS.members.some(m => m.id === t.assignee) ? '' : '<option value="" selected>Nobody (unassigned)</option>'}${teamS.members.map(m => `<option value="${esc(m.id)}"${m.id === t.assignee ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
     <div class="tf"><span>Due</span><div class="row2"><input type="date" class="field" id="tcDue" value="${esc(t.due)}"><input type="time" class="field" id="tcTime" value="${esc(t.time)}" style="width:130px" aria-label="Time"></div></div>
     <div class="tf"><span>Priority</span><div class="seg" role="group" aria-label="Priority" id="tcPrio">${[1, 2, 3, 0].map(p => `<button type="button" data-p="${p}" aria-pressed="${t.prio === p}">${PRIO_NAME[p]}</button>`).join('')}</div></div>
     <label class="tf"><span>Notes</span><textarea class="field" id="tcNotes" rows="4" dir="auto">${esc(t.notes)}</textarea></label>
-    <p class="hint">Status: <b>${esc(TSTAT.find(s => s[0] === t.status)[1])}</b>. ${esc(memberName(t.assignee))} moves it on their board.</p>
+    <p class="hint">Status: <b>${esc(TSTAT.find(s => s[0] === t.status)[1])}</b>. ${teamS.members.some(m => m.id === t.assignee) ? `${esc(memberName(t.assignee))} moves it on their board.` : 'Nobody has it: pick someone above to hand it on.'}</p>
     <div class="btn-row" style="margin-top:14px"><button type="button" class="btn danger" id="tcDel">${ICON.trash}Delete</button><span class="spacer"></span><button type="submit" class="btn primary">Save</button></div>`;
   $('#tcardDlg').showModal();
 }

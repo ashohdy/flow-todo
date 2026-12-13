@@ -1,0 +1,35 @@
+# Free Supabase projects pause after about a week with no use, and Flow's team sync stops until
+# someone clicks Restore. This pings the team server every 3 days so that doesn't happen.
+#
+# Set it up once: GitHub → this repository → Settings → Secrets and variables → Actions →
+# New repository secret, twice:
+#   SUPABASE_URL  the Project URL, like https://xxxx.supabase.co
+#   SUPABASE_KEY  the publishable (anon) key. Never the secret or service_role key.
+# Without them it does nothing. If the ping fails, GitHub emails you: the project may have paused.
+name: Keep the team server awake
+
+on:
+  schedule:
+    - cron: '17 6 */3 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping
+        env:
+          URL: ${{ secrets.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "No SUPABASE_URL / SUPABASE_KEY secrets: nothing to do."; exit 0; fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -X POST "${URL%/}/rest/v1/rpc/ping" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{}')
+          echo "Team server answered $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::The team server didn't answer (HTTP $code). Open Supabase: if the project is paused, click Restore. If it says ping doesn't exist, run supabase/schema.sql again."
+            exit 1
+          fi

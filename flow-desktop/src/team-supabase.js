@@ -60,19 +60,29 @@ function supabaseBackend({ url, key }, storage) {
     newInviteCode: async teamId => must(await sb.rpc('new_invite_code', { p_team: teamId })),
     members: async teamId => must(await sb.from('members').select('user_id,name,role').eq('team_id', teamId).order('joined_at')),
     // All of them: a card missing from this list would be taken off the member's board.
-    myTasks: teamId => everyRow(() => sb.from('team_tasks').select(TASK_COLS).eq('team_id', teamId).eq('assignee', uid).order('created_at', { ascending: false }).order('id')),
-    teamTasks: teamId => {
+    myTasks: teamId => everyRow(() => sb.from('team_tasks').select(TASK_COLS).eq('team_id', teamId).eq('assignee', uid).is('deleted_at', null).order('created_at', { ascending: false }).order('id')),
+    /** @param {{older?: boolean}} [o] older: also cards finished more than LEADER_DONE_DAYS ago */
+    teamTasks: (teamId, { older = false } = {}) => {
       const since = new Date(Date.now() - LEADER_DONE_DAYS * 86400000).toISOString();
-      return everyRow(() => sb.from('team_tasks').select(TASK_COLS).eq('team_id', teamId).or(`status.neq.done,done_at.gte."${since}"`).order('created_at', { ascending: false }).order('id'));
+      return everyRow(() => {
+        const q = sb.from('team_tasks').select(TASK_COLS).eq('team_id', teamId).is('deleted_at', null);
+        return (older ? q : q.or(`status.neq.done,done_at.gte."${since}"`)).order('created_at', { ascending: false }).order('id');
+      });
     },
     insertTask: async row => must(await sb.from('team_tasks').insert(row)),
     updateTask: async (id, fields) => must(await sb.from('team_tasks').update(fields).eq('id', id)),
-    deleteTask: async id => must(await sb.from('team_tasks').delete().eq('id', id)),
+    // Marked rather than erased, so the change reaches the member live (an UPDATE); erased a day later.
+    async deleteTask(id) {
+      must(await sb.from('team_tasks').update({ deleted_at: new Date().toISOString() }).eq('id', id));
+      const dayAgo = new Date(Date.now() - 86400000).toISOString();
+      try { must(await sb.from('team_tasks').delete().lt('deleted_at', dayAgo)); } catch {}   // tidying only
+    },
     setStatus: async (id, status) => must(await sb.rpc('set_task_status', { p_id: id, p_status: status })),
     leave: async (teamId, userId) => must(await sb.from('members').delete().eq('team_id', teamId).eq('user_id', userId)),
     /** Calls back on any change to the team's cards or members (the server only sends what this user may see). */
     // New and changed rows only. Supabase can neither filter nor RLS-check DELETE events, so listening
-    // for them would bring every team's deletions on the project; Team's regular check picks those up.
+    // for them would bring every team's deletions on the project. Deleting a card marks it (an UPDATE),
+    // and a removed member's cards are unassigned (also an UPDATE), so both still arrive live.
     subscribe(teamId, cb) {
       let ch = sb.channel(`flow-team-${teamId}`);
       for (const table of ['team_tasks', 'members']) for (const event of ['INSERT', 'UPDATE']) {

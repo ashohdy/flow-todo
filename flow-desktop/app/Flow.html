@@ -374,6 +374,9 @@
   .trow-h{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:14px}
   .trow-h small{color:var(--muted);font-size:12.5px}
   .trow-h .btn{margin-left:auto;height:30px}
+  .avatar.loose{background:var(--faint)}
+  .trow.unassigned{border-style:dashed}
+  .t-older{display:flex;justify-content:center;margin:6px 0 2px;color:var(--muted)}
   .tcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
   .tcol{display:flex;flex-direction:column;gap:6px;min-width:0}
   .tcol h4{font-size:11.5px;font-weight:650;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:0 0 2px;display:flex;gap:6px}
@@ -1240,10 +1243,10 @@ function renderWrap() {
   const box = $('#wrap'), s = db.settings;
   const hm = new Date().toTimeString().slice(0, 5);
   if (!s.wrapUp || s.wrapDay === todayIso() || hm < s.wrapUp) { box.hidden = true; box.innerHTML = ''; return; }
-  const doneN = doneOn(todayIso()).length, left = openDue().length;
+  const doneN = doneOn(todayIso()).length, left = openDue().length, movable = openDue().filter(t => !teamCard(t)).length;   // the leader sets team dates
   box.hidden = false;
   box.innerHTML = `<div class="wrap">${ICON.moonWrap}<div class="grow"><b>Daily wrap-up</b> <span class="sub">· ${plural(doneN, 'card')} done today${left ? ` · ${left} still open` : ' · all clear'}</span></div>
-    ${left ? `<button type="button" class="btn primary" data-wrap="move">Move ${left} to tomorrow</button>` : ''}
+    ${movable ? `<button type="button" class="btn primary" data-wrap="move">Move ${movable} to tomorrow</button>` : ''}
     <button type="button" class="btn plain" data-wrap="dismiss">${left ? 'Not now' : 'Close'}</button></div>`;
 }
 
@@ -2260,9 +2263,37 @@ function desktopSettings() {
     <p class="hint">To use the same cards on another PC, choose a folder in OneDrive or Dropbox here, then choose the same folder on the other PC.</p>
     <h3>Team</h3>
     <p class="hint">${teamS && teamS.joined ? `<span class="sync-dot${teamS.online ? '' : ' off'}"></span>${esc(teamS.teamName)}, ${teamS.role === 'leader' ? 'you’re the leader' : 'you’re a member'}${teamS.error ? ` · ${esc(teamS.error)}` : ''}` : 'Get cards from your team leader on this board, or lead a team and assign cards.'}</p>
-    <div class="btn-row"><button type="button" class="btn" data-team="dlg">${ICON.team}${teamS && teamS.joined ? 'Team settings…' : 'Join or create a team…'}</button></div>`;
+    <div class="btn-row"><button type="button" class="btn" data-team="dlg">${ICON.team}${teamS && teamS.joined ? 'Team settings…' : 'Join or create a team…'}</button></div>
+    <h3>Updates</h3>${updateHTML()}`;
 }
-$('#settingsBtn').addEventListener('click', () => { renderSettings(); $('#settingsDlg').showModal(); });
+// New versions download by themselves and install when Flow quits (desktop app, installed copy only).
+let upd = null;
+function updateHTML() {
+  const u = upd || { state: 'idle', version: '' };
+  const line = {
+    off: 'Automatic updates work in the installed Flow.',
+    idle: 'Flow checks for new versions by itself.',
+    checking: 'Checking for a new version…',
+    current: 'You have the latest version.',
+    downloading: `Downloading Flow ${esc(u.next || '')}${u.percent ? ` (${u.percent}%)` : ''}… It installs when you quit Flow.`,
+    ready: `<b style="color:var(--text)">Flow ${esc(u.next || '')} is ready.</b> It installs when you quit Flow, or restart now.`,
+    error: `${esc(u.error || 'Couldn’t check for updates.')} Flow tries again later.`,
+  }[u.state] || '';
+  const btn = u.state === 'ready' ? `<button type="button" class="btn primary" data-upd="install">Restart to update</button>`
+    : u.state === 'off' || u.state === 'checking' || u.state === 'downloading' ? '' : `<button type="button" class="btn" data-upd="check">Check now</button>`;
+  return `<p class="hint">${u.version ? `Version ${esc(u.version)}. ` : ''}${line}</p>${btn ? `<div class="btn-row">${btn}</div>` : ''}`;
+}
+async function loadUpdate(path, method) {
+  try { const r = await api(path, method ? { method } : {}); if (r.status === 200) upd = r.body; else if (r.body && r.body.error) toast(r.body.error); } catch {}
+  if ($('#settingsDlg').open) renderSettings();
+}
+$('#settingsBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-upd]'); if (!b) return;
+  if (b.dataset.upd === 'install') { b.disabled = true; b.textContent = 'Restarting…'; loadUpdate('/api/update/install', 'POST'); }
+  else { upd = { ...(upd || {}), state: 'checking' }; renderSettings(); loadUpdate('/api/update/check', 'POST'); }
+});
+$('#settingsBtn').addEventListener('click', () => { renderSettings(); $('#settingsDlg').showModal(); if (PIN && PIN.desktop) loadUpdate('/api/update'); });
+setInterval(() => { if ($('#settingsDlg').open && PIN && PIN.desktop && upd && ['checking', 'downloading'].includes(upd.state)) loadUpdate('/api/update'); }, 2000);
 $('#keysBtn').addEventListener('click', () => $('#keysDlg').showModal());
 
 // The board's team UI: the Team dialog (join, create, members, invite code), the leader's Team view
@@ -2337,9 +2368,9 @@ function renderTeamDlg() {
     const ms = st.members || [];
     h += `<h3>Members <span class="hint">${ms.length}</span></h3><ul class="mlist">${ms.map(m => `<li><span class="avatar">${esc((m.name || '?').slice(0, 1).toUpperCase())}</span><span dir="auto">${esc(m.name)}</span>${m.role === 'leader' ? '<small>leader</small>' : ''}${m.id === st.userId ? '<small>you</small>' : ''}
         ${st.role === 'leader' && m.role !== 'leader' ? `<button type="button" class="btn plain danger" data-tact="kick" data-uid="${esc(m.id)}">${tui.delArm === m.id ? 'Click again to remove' : 'Remove'}</button>` : ''}</li>`).join('')}</ul>
-      ${st.role === 'leader' && tui.delArm && tui.delArm !== 'leave' ? `<p class="hint">Removing someone also deletes the cards assigned to them, done ones included.</p>` : ''}
+      ${st.role === 'leader' && tui.delArm && tui.delArm !== 'leave' ? `<p class="hint">Their cards stay in the Team view under <b>Unassigned</b>, for you to give to someone else.</p>` : ''}
       ${err}<div class="btn-row"><button type="button" class="btn" data-tact="logout">Sign out</button>${st.role === 'member' ? `<button type="button" class="btn danger" data-tact="leave">${tui.delArm === 'leave' ? 'Click again to leave' : 'Leave team'}</button>` : ''}</div>
-      <p class="hint">Signing out takes the team’s cards off this PC; you stay in the team, and they come back when you sign in.${st.role === 'member' ? ' Leaving also deletes them from the team.' : ''}</p>`;
+      <p class="hint">Signing out takes the team’s cards off this PC; you stay in the team, and they come back when you sign in.${st.role === 'member' ? ' Leaving hands your cards back to your team leader.' : ''}</p>`;
   }
   $('#teamBody').innerHTML = h;
 }
@@ -2402,7 +2433,9 @@ $('#teamBody').addEventListener('input', e => {
 
 /* ---- Team view (leader) ---- */
 const TSTAT = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done']];
-const memberName = id => (teamS.members.find(m => m.id === id) || {}).name || 'Someone';
+const memberName = id => (teamS.members.find(m => m.id === id) || {}).name || 'Nobody';
+// Cards whose person left or was removed: the server keeps them with no one assigned.
+const unassigned = st => st.tasks.filter(t => !st.members.some(m => m.id === t.assignee));
 function teamHTML() {
   return `<div class="team-view" data-skey="team">
     <form class="assign" id="assignForm" autocomplete="off">
@@ -2422,21 +2455,28 @@ function memberOptions(sel) {
   return `<option value="">Who?</option>` + teamS.members.map(m => `<option value="${esc(m.id)}"${m.id === sel ? ' selected' : ''}>${esc(m.name)}${m.id === teamS.userId ? ' (me)' : ''}</option>`).join('');
 }
 function teamRowsHTML() {
-  const weekAgo = Date.now() - 7 * 864e5;
-  const st = teamS, td = todayIso();
-  if (st.members.length < 2) return `<div class="t-empty">${ICON.team}<b>Nobody else is in the team yet</b><span>Send them the team code from <button type="button" class="link" data-team="dlg">Team settings</button>.</span></div>`;
+  const weekAgo = st => st.older ? 0 : Date.now() - 7 * 864e5;
+  const st = teamS, td = todayIso(), loose = unassigned(st);
+  const alone = st.members.length < 2 ? `<div class="t-empty">${ICON.team}<b>Nobody else is in the team yet</b><span>Send them the team code from <button type="button" class="link" data-team="dlg">Team settings</button>.</span></div>` : '';
+  if (alone && !st.tasks.length) return alone;
   const tcard = t => { const over = t.status !== 'done' && t.due && t.due < td;
     return `<button type="button" class="tcard p${t.prio}" data-tid="${esc(t.id)}" title="Edit"><span class="tt" dir="auto">${esc(t.title)}</span>${t.due ? `<small class="${over ? 'overdue' : ''}">${esc(dayLabel(t.due, { short: true }))}${t.time ? ' · ' + fmtTime(t.time) : ''}</small>` : ''}</button>`; };
   const members = [...st.members].sort((a, b) => (a.role === 'leader') - (b.role === 'leader'));
-  return members.map(m => {
-    const mine = st.tasks.filter(t => t.assignee === m.id && (t.status !== 'done' || !t.doneAt || Date.parse(t.doneAt) > weekAgo));
-    const by = s => mine.filter(t => t.status === s);
-    const open = mine.filter(t => t.status !== 'done').length;
-    return `<section class="trow"><div class="trow-h"><span class="avatar">${esc(m.name.slice(0, 1).toUpperCase())}</span><b dir="auto">${esc(m.name)}</b>${m.id === st.userId ? '<small>you</small>' : ''}
-        <small>${open ? `${plural(open, 'open card')}` : 'Nothing open'}${by('done').length ? ` · ${by('done').length} done this week` : ''}</small>
-        <button type="button" class="btn plain" data-assign-to="${esc(m.id)}">${ICON.plus}Assign</button></div>
+  const recent = t => t.status !== 'done' || !t.doneAt || Date.parse(t.doneAt) > weekAgo(st);
+  const row = (head, cards, cls = '') => {
+    const by = s => cards.filter(t => t.status === s);
+    return `<section class="trow${cls}">${head(cards.filter(t => t.status !== 'done').length, by('done').length)}
       <div class="tcols">${TSTAT.map(([s, label]) => `<div class="tcol ${s}"><h4>${label} <span>${by(s).length || ''}</span></h4>${by(s).map(tcard).join('') || '<div class="tnone">—</div>'}</div>`).join('')}</div></section>`;
-  }).join('') + (st.error ? `<p class="hint"><span class="sync-dot off"></span>${esc(st.error)}</p>` : '');
+  };
+  const doneWord = st.older ? 'done' : 'done this week';
+  const looseRows = loose.filter(recent);
+  return alone + (looseRows.length ? row(open => `<div class="trow-h"><span class="avatar loose">?</span><b>Unassigned</b>
+      <small>${open ? plural(open, 'open card') : 'Nothing open'} · from people who left. Click a card to give it to someone.</small></div>`, looseRows, ' unassigned') : '') +
+    members.map(m => row((open, done) => `<div class="trow-h"><span class="avatar">${esc(m.name.slice(0, 1).toUpperCase())}</span><b dir="auto">${esc(m.name)}</b>${m.id === st.userId ? '<small>you</small>' : ''}
+        <small>${open ? `${plural(open, 'open card')}` : 'Nothing open'}${done ? ` · ${done} ${doneWord}` : ''}</small>
+        <button type="button" class="btn plain" data-assign-to="${esc(m.id)}">${ICON.plus}Assign</button></div>`, st.tasks.filter(t => t.assignee === m.id && recent(t)))).join('') +
+    `<div class="t-older">${st.older ? '<small>Showing every finished card.</small>' : '<button type="button" class="btn plain" data-team-older>Show cards finished earlier</button>'}</div>` +
+    (st.error ? `<p class="hint"><span class="sync-dot off"></span>${esc(st.error)}</p>` : '');
 }
 function renderTeamRows() {
   const rows = $('#teamRows'); if (!rows) return;
@@ -2489,7 +2529,8 @@ main.addEventListener('submit', async e => {
   } catch (err) { toast(err.message); }
   $('#assignText').focus();
 });
-main.addEventListener('click', e => {
+main.addEventListener('click', async e => {
+  if (e.target.closest('[data-team-older]')) { try { setTeam(await teamCall('/api/team/older')); } catch (err) { toast(err.message); } return; }
   const a = e.target.closest('[data-assign-to]');
   if (a) { $('#assignWho').value = a.dataset.assignTo; $('#assignText').focus(); $('#assignForm').scrollIntoView({ block: 'nearest' }); return; }
   const c = e.target.closest('[data-tid]');
@@ -2500,11 +2541,11 @@ function openTeamCard(id) {
   tui.delArm = '';
   $('#tcardBody').innerHTML = `<input type="hidden" id="tcId" value="${esc(t.id)}">
     <label class="tf"><span>Title</span><input class="field" id="tcTitle" value="${esc(t.title)}" required maxlength="500" dir="auto"></label>
-    <label class="tf"><span>Assigned to</span><select class="field" id="tcWho">${teamS.members.map(m => `<option value="${esc(m.id)}"${m.id === t.assignee ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
+    <label class="tf"><span>Assigned to</span><select class="field" id="tcWho">${teamS.members.some(m => m.id === t.assignee) ? '' : '<option value="" selected>Nobody (unassigned)</option>'}${teamS.members.map(m => `<option value="${esc(m.id)}"${m.id === t.assignee ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>
     <div class="tf"><span>Due</span><div class="row2"><input type="date" class="field" id="tcDue" value="${esc(t.due)}"><input type="time" class="field" id="tcTime" value="${esc(t.time)}" style="width:130px" aria-label="Time"></div></div>
     <div class="tf"><span>Priority</span><div class="seg" role="group" aria-label="Priority" id="tcPrio">${[1, 2, 3, 0].map(p => `<button type="button" data-p="${p}" aria-pressed="${t.prio === p}">${PRIO_NAME[p]}</button>`).join('')}</div></div>
     <label class="tf"><span>Notes</span><textarea class="field" id="tcNotes" rows="4" dir="auto">${esc(t.notes)}</textarea></label>
-    <p class="hint">Status: <b>${esc(TSTAT.find(s => s[0] === t.status)[1])}</b>. ${esc(memberName(t.assignee))} moves it on their board.</p>
+    <p class="hint">Status: <b>${esc(TSTAT.find(s => s[0] === t.status)[1])}</b>. ${teamS.members.some(m => m.id === t.assignee) ? `${esc(memberName(t.assignee))} moves it on their board.` : 'Nobody has it: pick someone above to hand it on.'}</p>
     <div class="btn-row" style="margin-top:14px"><button type="button" class="btn danger" id="tcDel">${ICON.trash}Delete</button><span class="spacer"></span><button type="submit" class="btn primary">Save</button></div>`;
   $('#tcardDlg').showModal();
 }

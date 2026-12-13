@@ -177,6 +177,9 @@ try {
     await board.waitForSelector('[data-backup="move"]');
     const txt = await board.textContent('#settingsBody');
     assert.ok(txt.includes(data), 'shows the data folder');
+    const version = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+    await board.waitForSelector(`#settingsBody:has-text("Version ${version}")`, { timeout: 5000 });
+    assert.ok((await board.textContent('#settingsBody')).includes('installed Flow'), 'run from source: no update checks');
     await board.screenshot({ path: path.join(shots, 'settings.png') });
     await board.keyboard.press('Escape');
   });

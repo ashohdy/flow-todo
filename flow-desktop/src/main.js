@@ -9,6 +9,7 @@ const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { Store, pruneMarks } = require('./store');
 const { Team } = require('./team');
+const { Updater } = require('./updater');
 
 const APP_ID = 'com.flow.desktop';
 const APP_DIR = path.join(__dirname, '..', 'app');
@@ -110,6 +111,7 @@ const TEAM_ROUTES = {
   'POST /api/team/delete': b => team.remove(String(b.id || '')),
   'POST /api/team/remove-member': b => team.removeMember(String(b.userId || '')),
   'POST /api/team/new-code': () => team.newCode(),
+  'POST /api/team/older': () => team.showOlder(),
   'POST /api/team/sync': async () => { await team.sync(); return team.status(); },
 };
 
@@ -143,6 +145,11 @@ async function api(req, url) {
     return json(200, store.upcomingAlarms(7 * 86400000).slice(0, 30).map(e => ({ kind: e.kind, id: e.id, title: e.title, at: e.at, mins: e.mins })));
   }
   if (route === 'GET /api/team') return json(200, await team.status());
+  if (route === 'GET /api/update') return json(200, updater.status());
+  if (route === 'POST /api/update/check') return json(200, await updater.check());
+  if (route === 'POST /api/update/install') {
+    try { updater.install(() => { stopTimers(); saveCfg(true); }); return json(200, {}); } catch (e) { return json(400, { error: e.message }); }
+  }
   if (TEAM_ROUTES[route]) {
     let b = {}; try { b = JSON.parse(body || '{}') || {}; } catch {}
     try { return json(200, await TEAM_ROUTES[route](b)); } catch (e) { return json(400, { error: e.message }); }
@@ -307,7 +314,7 @@ function cardData(mode, extra) {
   if (mode === 'reminder') { const r = reminders[0]; return { title: r.title, kicker: alarmKicker(r), routine: r.kind === 'routine', more: reminders.length - 1 }; }
   if (mode === 'wrap') {
     const today = store.todayTasks();
-    return { day: now.toLocaleDateString('en-GB', { weekday: 'long' }), done: store.doneTodayCount(), left: today.length,
+    return { day: now.toLocaleDateString('en-GB', { weekday: 'long' }), done: store.doneTodayCount(), left: today.length, movable: store.movableCount(),
       names: today.slice(0, 3).map(t => t.title).join(', ') + (today.length > 3 ? '…' : '') };
   }
   return extra;
@@ -561,6 +568,7 @@ function tick() {
 app.whenReady().then(() => {
   openStore();
   openTeam();
+  openUpdater();
   registerProtocol();
   wire();
   createPin();
@@ -575,6 +583,16 @@ app.whenReady().then(() => {
   global.flowTest = { store, team, cfg, showCard, openQuickAdd, hideCard, reminders, tick, get cardMode() { return cardMode; }, windows: () => ({ board, pin, card, qa }) };
 });
 app.on('second-instance', () => showBoard());
+
+// New versions from the GitHub releases: downloaded in the background, installed when Flow quits.
+let updater;
+const UPDATE_EVERY = 6 * 3600 * 1000;
+function openUpdater() {
+  const { autoUpdater } = require('electron-updater');
+  updater = new Updater({ autoUpdater, packaged: app.isPackaged && !process.env.FLOW_NO_UPDATES, version: app.getVersion(), log,
+    notify: s => { if (s.state === 'ready') showToast(`Flow ${s.next} is ready. It installs when you quit Flow, or now from Settings.`); } });
+  timers.push(setTimeout(() => updater.check(), 15000), setInterval(() => updater.check(), UPDATE_EVERY));
+}
 const timers = [];
 function stopTimers() { quitting = true; timers.forEach(clearInterval); timers.length = 0; if (team) team.stop(); }
 app.on('before-quit', () => { stopTimers(); saveCfg(true); });

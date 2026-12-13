@@ -135,13 +135,23 @@ try {
     await M.board.waitForSelector('.card:has-text("Prepare the report") .pill.from', { timeout: 12000 });
   });
 
-  await step('the member leaves; team cards leave their board', async () => {
+  await step('the member leaves; their cards go back to the leader, unassigned', async () => {
     await M.board.click('#settingsBtn');
     await M.board.click('[data-team="dlg"]');
     await M.board.click('[data-tact="leave"]'); await M.board.click('[data-tact="leave"]');
     await M.board.waitForSelector('#teamBody:has-text("Join a team")', { timeout: 8000 });
     await until(() => !tasksOf(M).some(t => t.team), 'team cards removed');
-    await L.board.waitForFunction(() => !document.querySelector('.trow'), null, { timeout: 10000 });
+    await L.board.waitForSelector('.trow.unassigned .tcard:has-text("Prepare the report")', { timeout: 10000 });
+    assert.equal(await L.board.locator('.trow:has-text("Omar")').count(), 0, 'Omar’s row is gone');
+    await L.board.screenshot({ path: path.join(shots, 'team-unassigned.png') });
+    // Hand it on: here, to the leader herself.
+    await L.board.click('.trow.unassigned .tcard:has-text("Prepare the report")');
+    await L.board.selectOption('#tcWho', { label: 'Mona' });
+    await L.board.click('#tcardForm [type=submit]');
+    await L.board.waitForFunction(() => !document.querySelector('.trow.unassigned'), null, { timeout: 10000 });
+    await L.board.waitForSelector('.trow:has-text("Mona") .tcard:has-text("Prepare the report")', { timeout: 5000 });
+    await L.board.click('[data-team-older]');
+    await L.board.waitForSelector('.t-older:has-text("every finished card")', { timeout: 5000 });
   });
 
   assert.deepEqual(errors, [], 'no errors in the board consoles');

@@ -59,7 +59,7 @@ function wrap(d) {
   ];
   if (d.left) {
     nodes.push(el('div', { class: 'sub', dir: 'auto', text: `${d.left} left: ${d.names}` }),
-      el('div', { class: 'btns' }, button(`Move ${d.left} to tomorrow`, 'primary', 'rollover'), button('Open Flow', '', 'open'), button('Later', 'plain', 'close')));
+      el('div', { class: 'btns' }, ...(d.movable ? [button(`Move ${d.movable} to tomorrow`, 'primary', 'rollover')] : []), button('Open Flow', '', 'open'), button('Later', 'plain', 'close')));
   } else {
     nodes.push(el('div', { class: 'sub', text: 'Nothing left for today. Nice work.' }), el('div', { class: 'btns' }, button('Close', '', 'close')));
   }

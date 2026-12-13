@@ -86,7 +86,7 @@ function checkSignIn(team, email, password) {
   if (String(password || '').length < 8) throw new Error('Use a password of at least 8 characters.');
 }
 
-// The regular check, besides live updates: it also brings deletions, which aren't sent live.
+// The regular check, besides live updates: it catches anything a live update missed.
 const POLL_MS = 30000;
 
 const cleanName = s => String(s || '').trim().slice(0, 60);
@@ -120,6 +120,7 @@ class Team {
     this.busy = false; this.again = false; this.timer = 0;
     this.signedOut = false;      // this run only: never saved, so a bad morning doesn't stick
     this.code = '';              // the leader's invite code, fetched once
+    this.older = false;          // leader: also show cards finished more than two weeks ago (this run)
     this.unsubscribe = null;
     // A save on the board only needs the server when a team card changed column.
     store.onChange(() => {
@@ -164,7 +165,7 @@ class Team {
       this.names = Object.fromEntries(members.map(m => [m.user_id, m.name]));
       if (!members.some(m => m.user_id === this.cfg.userId)) return this.removed();
       this.server = mine;
-      if (this.cfg.role === 'leader') this.all = await this.backend.teamTasks(teamId);
+      if (this.cfg.role === 'leader') this.all = await this.backend.teamTasks(teamId, { older: this.older });
       const view = this.store.view;
       const pending = this.store.ops.some(o => o.op === 'team');
       if (!pending && needsApply(view, teamId, mine, this.names)) this.queueApply();
@@ -295,7 +296,7 @@ class Team {
     try { if (this.backend) await this.backend.signOut(); } catch {}
     this.stop();
     this.cfg = null; this.save(null); this.backend = null;
-    this.server = null; this.all = []; this.members = []; this.code = ''; this.signedOut = false;
+    this.server = null; this.all = []; this.members = []; this.code = ''; this.signedOut = false; this.older = false;
     this.error = why === 'removed' ? 'You’re no longer in the team.' : '';
     this.notify();
     return this.status();
@@ -335,6 +336,11 @@ class Team {
     try { await this.backend.leave(this.cfg.teamId, userId); } catch (e) { throw new Error(friendly(e)); }
     await this.sync(); return this.status();
   }
+  async showOlder() {
+    this.leaderOnly();
+    this.older = true;
+    await this.sync(); return this.status();
+  }
   async newCode() {
     this.leaderOnly();
     try { this.code = await this.backend.newInviteCode(this.cfg.teamId) || ''; } catch (e) { throw new Error(friendly(e)); }
@@ -346,7 +352,7 @@ class Team {
     if (!this.joined) return { joined: false, error: this.error };
     const s = {
       joined: true, teamId: this.cfg.teamId, role: this.cfg.role, teamName: this.cfg.teamName, name: this.cfg.name, userId: this.cfg.userId,
-      online: this.online, error: this.error, signedOut: this.signedOut,
+      online: this.online, error: this.error, signedOut: this.signedOut, older: this.older,
       members: this.members.map(m => ({ id: m.user_id, name: m.name, role: m.role })),
     };
     if (this.cfg.role === 'leader') {

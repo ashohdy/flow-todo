@@ -50,14 +50,20 @@ Each member installs Flow, then opens **Settings → Team → Join or create a t
 
 ### Using it
 
-- **Leader:** the **Team** tab shows each member's cards as *To do / In progress / Done*. To assign, type in the box at the top, e.g. `Prepare report friday 10am !1 @omar`, or pick the person from the list. Click a card to edit, reassign or delete it.
+- **Leader:** the **Team** tab shows each member's cards as *To do / In progress / Done*. To assign, type in the box at the top, e.g. `Prepare report friday 10am !1 @omar`, or pick the person from the list. Click a card to edit, reassign or delete it. Finished cards from the last week show; **Show cards finished earlier** at the bottom shows all of them.
 - **Member:** assigned cards arrive in your first column with a *From ‹leader›* tag. Move them between columns and finish them, and your leader sees the progress. Alarms, subtasks and the focus timer on them stay on your PC.
 - **New code:** in Team settings, **New code** stops the old code from working. People already in the team stay.
-- **Removing someone:** in Team settings, **Remove** next to their name. Their team cards leave their board and are deleted from the team, done ones included. (The same happens when a member leaves.)
+- **Removing someone:** in Team settings, **Remove** next to their name. Their team cards leave their board but stay with the team: the Team view shows them under **Unassigned**, as they were, and you click one to give it to someone else. (The same happens when a member leaves.)
+
+### Updating a team made with Flow 1.1
+
+Flow 1.2 keeps a removed member's cards instead of deleting them, and deletions reach members at once. That needs the newer setup script on the team server, once:
+open Supabase → **SQL Editor** → **New query**, paste all of [`supabase/schema.sql`](../supabase/schema.sql) again, and press **Run**. Your team, members and cards stay as they are. Until then, Flow 1.2 works as before.
 
 ### Good to know
 
 - Free Supabase projects are paused after about a week with no activity. If Flow says it can't reach the team server after a long break, open your project on supabase.com and press **Restore**.
+- **To keep it awake** (optional, free): this repository has a job that pings the team server every 3 days. On GitHub, open the repository → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, and add `SUPABASE_URL` (the Project URL) and `SUPABASE_KEY` (the publishable key, never the secret one). If a ping fails, GitHub emails you. GitHub stops scheduled jobs in a repository with no changes for 60 days, and emails before it does; re-enable it from the **Actions** tab.
 - The team's card titles and notes are stored in your Supabase project. Members' own (non-team) cards never leave their PCs.
 - Each person's sign-in is saved on their PC, encrypted by Windows.
 - One Supabase project holds one team. For a second team, make a second project.
@@ -115,14 +121,20 @@ Each member installs Flow, then opens **Settings → Team → Join or create a t
 
 ### الاستخدام
 
-- **القائد:** تبويب **Team** بيعرض كروت كل عضو: *To do / In progress / Done*. عشان توزّع مهمة اكتب في الخانة اللي فوق، مثلاً `Prepare report friday 10am !1 @omar`، أو اختار الشخص من القائمة. دوس على أي كارت عشان تعدّله أو تنقله لحد تاني أو تمسحه.
+- **القائد:** تبويب **Team** بيعرض كروت كل عضو: *To do / In progress / Done*. عشان توزّع مهمة اكتب في الخانة اللي فوق، مثلاً `Prepare report friday 10am !1 @omar`، أو اختار الشخص من القائمة. دوس على أي كارت عشان تعدّله أو تنقله لحد تاني أو تمسحه. الكروت المخلّصة في آخر أسبوع بس اللي بتظهر، و**Show cards finished earlier** تحت بيعرضها كلها.
 - **العضو:** الكروت بتوصلك في أول عمود وعليها *From ‹اسم القائد›*. حرّكها بين الأعمدة وخلّصها، والقائد بيشوف التقدم. المنبهات والمهام الفرعية ومؤقت التركيز عليها بتفضل على جهازك.
 - **كود جديد:** من إعدادات الفريق، **New code** بيوقف الكود القديم. اللي في الفريق بيفضلوا فيه.
-- **شيل حد من الفريق:** من إعدادات الفريق دوس **Remove** جنب اسمه. كروت الفريق هتتشال من لوحته وهتتمسح من الفريق، حتى اللي خلصت. (ونفس الكلام لو العضو خرج من الفريق بنفسه.)
+- **شيل حد من الفريق:** من إعدادات الفريق دوس **Remove** جنب اسمه. كروت الفريق هتتشال من لوحته، بس هتفضل مع الفريق: هتلاقيها في صفحة Team تحت **Unassigned** زي ما هي، ودوس على أي واحد عشان تديه لحد تاني. (ونفس الكلام لو العضو خرج من الفريق بنفسه.)
+
+### تحديث فريق اتعمل بـ Flow 1.1
+
+Flow 1.2 بيحتفظ بكروت العضو اللي اتشال بدل ما يمسحها، والحذف بيوصل للأعضاء على طول. ده محتاج سكريبت الإعداد الجديد على سيرفر الفريق، مرة واحدة:
+افتح Supabase ← **SQL Editor** ← **New query**، الصق كل [`supabase/schema.sql`](../supabase/schema.sql) تاني، ودوس **Run**. الفريق والأعضاء والكروت هيفضلوا زي ما هم. ولحد ما تعمل كده، Flow 1.2 هيشتغل زي الأول.
 
 ### معلومات مهمة
 
 - مشاريع Supabase المجانية بتتوقف لو فضلت حوالي أسبوع من غير استخدام. لو Flow قال إنه مش قادر يوصل لسيرفر الفريق بعد فترة طويلة، افتح مشروعك على supabase.com ودوس **Restore**.
+- **عشان يفضل صاحي** (اختياري ومجاني): في الـ repository ده مهمة بتبعت إشارة لسيرفر الفريق كل ٣ أيام. على GitHub افتح الـ repository ← **Settings** ← **Secrets and variables** ← **Actions** ← **New repository secret**، وضيف `SUPABASE_URL` (الـ Project URL) و `SUPABASE_KEY` (المفتاح الـ publishable، عمره ما يكون الـ secret). لو الإشارة فشلت GitHub هيبعتلك إيميل. GitHub بيوقف المهام دي لو الـ repository فضل ٦٠ يوم من غير تغيير، وبيبعت إيميل قبلها؛ تقدر ترجّعها من تبويب **Actions**.
 - عناوين وملاحظات كروت الفريق متخزنة في مشروع Supabase بتاعك. كروت الأعضاء الشخصية (مش كروت الفريق) عمرها ما بتخرج من أجهزتهم.
 - تسجيل دخول كل واحد متخزن على جهازه ومتشفّر بتشفير ويندوز.
 - كل مشروع Supabase فيه فريق واحد بس. لو عايز فريق تاني، اعمل مشروع تاني.

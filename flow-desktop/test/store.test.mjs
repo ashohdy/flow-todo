@@ -120,6 +120,16 @@ test('today list: due today or earlier, open, not archived, overdue first then b
   assert.equal(s.doneTodayCount(), 2);
 });
 
+test('the wrap-up offers to move only my own cards: the team leader sets team cards’ dates', () => {
+  const s = new Store(tmp(), { now, token: 'tok' });
+  s.handle('PUT', '/api/state', q(`base=${s.rev}`), H, JSON.stringify(db([
+    mk({ id: 'a', title: 'Mine', due: '2026-12-08' }),
+    mk({ id: 'b', title: 'From the leader', due: '2026-12-08', team: { id: 's1', team: 'T', by: 'Mona' } }),
+  ])));
+  assert.deepEqual(s.todayTasks().map(t => [t.title, t.team]), [['Mine', false], ['From the leader', true]]);
+  assert.equal(s.movableCount(), 1);
+});
+
 test('reminders fire once, can be snoozed, and old misses stay quiet', () => {
   const s = new Store(tmp(), { now, token: 'tok' });
   s.handle('PUT', '/api/state', q(`base=${s.rev}`), H, JSON.stringify(db([

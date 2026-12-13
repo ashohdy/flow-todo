@@ -15,7 +15,7 @@ Flow برنامج مهام لـ Windows. مهامك بتكون على شكل ك�
 ### التحميل
 
 1. ادخل صفحة **[Releases](https://github.com/ashohdy/flow-todo/releases/latest)**.
-2. تحت **Assets** دوس على **`Flow-Setup-1.1.1.exe`** عشان يتحمّل (حوالي 117 ميجا).
+2. تحت **Assets** دوس على **`Flow-Setup-1.2.0.exe`** عشان يتحمّل (حوالي 117 ميجا).
 
 **المطلوب:** Windows 10 أو 11 (64-bit). مش محتاج تثبّت أي حاجة تانية.
 
@@ -25,6 +25,8 @@ Flow برنامج مهام لـ Windows. مهامك بتكون على شكل ك�
 2. لو ظهرت رسالة **"Windows protected your PC"**: دوس على **More info** وبعدين **Run anyway**. الرسالة دي بتظهر لأن البرنامج مش موقّع بشهادة مدفوعة، مش لأن فيه مشكلة.
 3. كمّل خطوات التثبيت. مش محتاج صلاحيات Admin، وتقدر تغيّر مكان التثبيت.
 4. Flow هيفتح لوحده بعد التثبيت، وهيبقى ليه أيقونة على سطح المكتب وفي قائمة Start.
+
+**التحديثات:** من نسخة 1.2.0، Flow بينزّل أي نسخة جديدة لوحده في الخلفية، وبيسطّبها لما تقفله. تقدر تشوف الحالة أو تعمل **Restart to update** من **Settings ← Updates**.
 
 ### الاستخدام
 
@@ -105,7 +107,7 @@ Flow is a to-do app for Windows. Your tasks are cards on a kanban board, and a s
 ### Download
 
 1. Go to **[Releases](https://github.com/ashohdy/flow-todo/releases/latest)**.
-2. Under **Assets**, click **`Flow-Setup-1.1.1.exe`** (about 117 MB).
+2. Under **Assets**, click **`Flow-Setup-1.2.0.exe`** (about 117 MB).
 
 **Requirements:** Windows 10 or 11 (64-bit). Nothing else to install.
 
@@ -115,6 +117,8 @@ Flow is a to-do app for Windows. Your tasks are cards on a kanban board, and a s
 2. If Windows shows **"Windows protected your PC"**, click **More info**, then **Run anyway**. You see this because the installer isn't signed with a paid certificate.
 3. Follow the setup. It installs for your user only, so no admin is needed, and you can change the install folder.
 4. Flow starts when setup finishes. It also gets a desktop and Start menu shortcut.
+
+**Updates:** from 1.2.0, Flow downloads new versions by itself in the background and installs them when you quit it. **Settings → Updates** shows where it is and has **Restart to update**.
 
 ### Use it
 

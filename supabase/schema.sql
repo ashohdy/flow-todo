@@ -4,6 +4,7 @@
 -- Who may do what is enforced here (row-level security), not only in the app:
 --   leader: sees and changes every card of the team, removes members, makes new invite codes
 --   member: sees only the cards assigned to them and may change only their status
+-- When someone leaves or is removed, their cards stay with the team, unassigned, for the leader to hand on.
 
 create table if not exists public.teams (
   id          uuid primary key default gen_random_uuid(),
@@ -25,7 +26,7 @@ create table if not exists public.members (
 create table if not exists public.team_tasks (
   id         uuid primary key default gen_random_uuid(),
   team_id    uuid not null references public.teams (id) on delete cascade,
-  assignee   uuid not null,
+  assignee   uuid,                       -- null: unassigned (its person left the team)
   title      text not null check (length(title) between 1 and 500),
   notes      text not null default '' check (length(notes) <= 20000),
   due        date,
@@ -36,8 +37,14 @@ create table if not exists public.team_tasks (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   done_at    timestamptz,
-  foreign key (team_id, assignee) references public.members (team_id, user_id) on delete cascade
+  deleted_at timestamptz                  -- set when the leader deletes it, so members hear at once; purged later
 );
+-- Projects set up with 1.1: bring the table up to date. (On a new project these change nothing.)
+alter table public.team_tasks alter column assignee drop not null;
+alter table public.team_tasks add column if not exists deleted_at timestamptz;
+alter table public.team_tasks drop constraint if exists team_tasks_team_id_assignee_fkey;
+alter table public.team_tasks add constraint team_tasks_team_id_assignee_fkey
+  foreign key (team_id, assignee) references public.members (team_id, user_id) on delete set null (assignee);
 create index if not exists team_tasks_assignee on public.team_tasks (assignee);
 create index if not exists team_tasks_team on public.team_tasks (team_id);
 
@@ -150,7 +157,7 @@ create or replace function public.set_task_status(p_id uuid, p_status text) retu
 language plpgsql security definer set search_path = public as $$
 begin
   if p_status not in ('todo', 'doing', 'done') then raise exception 'Unknown status'; end if;
-  update team_tasks set status = p_status where id = p_id and assignee = auth.uid();
+  update team_tasks set status = p_status where id = p_id and assignee = auth.uid() and deleted_at is null;
   if not found then raise exception 'That card isn''t assigned to you'; end if;
 end $$;
 
@@ -164,6 +171,12 @@ revoke execute on function public.create_team(text, text), public.join_team(text
   public.set_task_status(uuid, text), public.invite_code(uuid) from public, anon;
 grant execute on function public.create_team(text, text), public.join_team(text, text), public.new_invite_code(uuid),
   public.set_task_status(uuid, text), public.invite_code(uuid) to authenticated;
+
+-- For the keep-awake job (.github/workflows/keep-team-server-awake.yml): free projects pause after
+-- a week with no use. It answers 1 to anyone and reads nothing.
+create or replace function public.ping() returns int language sql stable as $$ select 1 $$;
+revoke execute on function public.ping() from public;
+grant execute on function public.ping() to anon, authenticated;
 
 -- The teams table holds the invite code: members read the team's name through this view instead.
 revoke select on public.teams from authenticated;

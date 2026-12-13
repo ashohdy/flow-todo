@@ -198,7 +198,9 @@ Flow as a real program you install on any Windows 10 or 11 PC: `Flow-Setup-1.0.0
 - Window size, pin position and reminder marks live in `%APPDATA%\Flow\config.json` and are never synced.
 - The board reaches its data through a private `flow://` address inside the program. No network port is opened.
 
-**Out of scope for 1.0:** auto-update, code signing, Mac and Linux, ARM64 builds (x64 runs on ARM PCs through Windows emulation).
+**Out of scope for 1.0:** auto-update (added in 1.2), code signing, Mac and Linux, ARM64 builds (x64 runs on ARM PCs through Windows emulation).
+
+**Updates (1.2).** `src/updater.js` wraps electron-updater with the GitHub releases of `ashohdy/flow-todo` as the source. The installed Flow checks 15 seconds after start and every 6 hours, downloads in the background, and installs when Flow quits; Settings → Updates shows the state and offers **Restart to update**. A copy run from source never checks (`FLOW_NO_UPDATES` turns it off in an installed one). Each release must carry `latest.yml` and the `.blockmap` next to the installer, all three from `dist/`.
 
 ## 15. Alarms (1.1)
 
@@ -255,11 +257,11 @@ A team leader assigns cards to team members, and each member's cards appear on t
 **How it stays in step.** Flow compares instead of replaying a log, so being offline, an undo on the board or a missed live update all fix themselves:
 - **Server to board:** when the member's assigned cards differ from the team cards in `tasks.json`, the app queues one `{op:'team'}` for the board to apply (add, update, remove).
 - **Board to server:** when a team card's column means a different status than the server has, the app sends it.
-- **When it checks:** on live updates from the server (new and changed rows only), every 30 seconds, and when a team card changes column or the board falls out of step. Deletions arrive with the 30-second check: Supabase can't filter or RLS-check live DELETE events, so Flow doesn't listen for them.
+- **When it checks:** on live updates from the server (new and changed rows only), every 30 seconds, and when a team card changes column or the board falls out of step. Supabase can't filter or RLS-check live DELETE events, so Flow doesn't listen for them; instead the leader's Delete marks the card (`deleted_at`, an UPDATE that arrives live) and the leader's next delete erases cards marked over a day before.
 - **Sign in and sign out:** *Sign out* forgets the team on this PC and takes its cards off the board (an op with `why:'signedout'`), but keeps the membership on the server. *Sign in* takes a team code (only its server address is used, so an old code works) or the project URL and key, signs in without ever creating an account, and finds the account's team with `members` (one team per project).
 - **Signed out by the server:** only when the server refuses the saved sign-in. Starting offline is not signed out. The state lasts for the run and is never saved. Signing in again must use the account that joined.
-- **Reading:** a member's cards are read in pages with no cap, because a card missing from the list would be taken off their board. The leader's Team view reads open cards plus those done in the last 14 days.
+- **Reading:** a member's cards are read in pages with no cap, because a card missing from the list would be taken off their board. The leader's Team view reads open cards plus those done in the last 14 days, and shows a week of them; **Show cards finished earlier** reads and shows all of them for the rest of the run.
 - **Locked cards:** a team card is read-only only while this PC is in that card's team.
 - **One team per project,** enforced by `create_team`. The Join form shows the server a team code points to, with a warning when it isn't `*.supabase.co`.
-- **Leaving:** the leader can't leave their own team. A member who can't reach the server stays in the team. Removing a member, or a member leaving, deletes their cards on the server; the Remove and Leave buttons say so.
+- **Leaving:** the leader can't leave their own team. A member who can't reach the server stays in the team. Removing a member, or a member leaving, keeps their cards on the server with no assignee (`on delete set null (assignee)`); the Team view lists them under **Unassigned** for the leader to hand on. Running `schema.sql` again brings a 1.1 project up to date in place.
 - **Code:** `src/team.js`, `src/team-supabase.js`, `supabase/schema.sql`, with tests in `test/team.test.mjs`, `test/schema.test.mjs` and `test/e2e-team.mjs`.

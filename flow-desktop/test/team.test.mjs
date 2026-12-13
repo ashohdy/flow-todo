@@ -291,3 +291,67 @@ test('signing in needs the right password and an account in the team', async () 
   assert.match(st.code, /^FLOW-/);
   await assert.rejects(L.team.signIn({ code, email: 'm@example.com', password: 'secret123' }), /already in a team/);
 });
+
+test('a removed member’s cards stay with the team, unassigned, for the leader to hand on', async () => {
+  const { server, L, M } = await pair();
+  const S = install(server);
+  await S.team.join({ code: (await L.team.status()).code, name: 'Sara', email: 's@example.com', password: 'secret123' });
+  await L.team.sync();
+  await L.team.assign({ title: 'Call supplier', assignee: M.cfg().userId });
+  await L.team.assign({ title: 'Book the room', assignee: M.cfg().userId });
+  await M.team.sync(); M.applyBoard();
+  const card = M.store.view.tasks.find(t => t.title === 'Call supplier');
+  card.col = 'doing'; await M.team.sync();                       // Omar started it
+
+  await L.team.removeMember(M.cfg().userId);
+  const kept = (await L.team.status()).tasks.sort((a, b) => a.title.localeCompare(b.title));
+  assert.deepEqual(kept.map(t => [t.title, t.assignee, t.status]), [['Book the room', null, 'todo'], ['Call supplier', null, 'doing']]);
+
+  await M.team.sync(); M.applyBoard();
+  assert.equal(M.store.view.tasks.length, 0, 'gone from Omar’s board');
+
+  const t = kept.find(x => x.title === 'Call supplier');
+  await L.team.update({ ...t, assignee: S.cfg().userId });       // hand it to Sara
+  await S.team.sync(); S.applyBoard();
+  assert.deepEqual(S.store.view.tasks.map(x => x.title), ['Call supplier']);
+  await assert.rejects(L.team.update({ ...t, assignee: M.cfg() ? M.cfg().userId : 'gone' }), /./, 'only members can be given cards');
+});
+
+test('a deleted card is marked, leaves the member’s board, and is cleared from the server a day later', async () => {
+  const { server, L, M } = await pair();
+  await L.team.assign({ title: 'Old job', assignee: M.cfg().userId });
+  await L.team.assign({ title: 'Older job', assignee: M.cfg().userId });
+  await M.team.sync(); M.applyBoard();
+  const rows = () => JSON.parse(fs.readFileSync(server, 'utf8')).tasks;
+  const id = title => rows().find(r => r.title === title).id;
+
+  await L.team.remove(id('Old job'));
+  assert.ok(rows().find(r => r.title === 'Old job').deleted_at, 'marked, not erased: members hear of it at once');
+  assert.deepEqual((await L.team.status()).tasks.map(t => t.title), ['Older job']);
+  await M.team.sync(); M.applyBoard();
+  assert.deepEqual(M.store.view.tasks.map(t => t.title), ['Older job']);
+
+  const s = JSON.parse(fs.readFileSync(server, 'utf8'));
+  s.tasks.find(r => r.title === 'Old job').deleted_at = new Date(Date.now() - 2 * 86400000).toISOString();
+  fs.writeFileSync(server, JSON.stringify(s));
+  await L.team.remove(id('Older job'));
+  assert.deepEqual(rows().map(r => r.title), ['Older job'], 'the day-old one is cleared');
+});
+
+test('the leader can show cards finished more than 14 days ago', async () => {
+  const { server, L, M } = await pair();
+  await L.team.assign({ title: 'Last month', assignee: M.cfg().userId });
+  await L.team.assign({ title: 'Yesterday', assignee: M.cfg().userId });
+  const s = JSON.parse(fs.readFileSync(server, 'utf8'));
+  for (const r of s.tasks) { r.status = 'done'; r.done_at = new Date(Date.now() - (r.title === 'Last month' ? 30 : 1) * 86400000).toISOString(); }
+  fs.writeFileSync(server, JSON.stringify(s));
+  await L.team.sync();
+  let st = await L.team.status();
+  assert.deepEqual(st.tasks.map(t => t.title), ['Yesterday']);
+  assert.equal(st.older, false);
+  st = await L.team.showOlder();
+  assert.deepEqual(st.tasks.map(t => t.title).sort(), ['Last month', 'Yesterday']);
+  assert.equal(st.older, true);
+  await M.team.sync(); M.applyBoard();
+  assert.equal(M.store.view.tasks.length, 2, 'members always get all of theirs');
+});
