@@ -15,7 +15,7 @@ Flow برنامج مهام لـ Windows. مهامك بتكون على شكل ك�
 ### التحميل
 
 1. ادخل صفحة **[Releases](https://github.com/ashohdy/flow-todo/releases/latest)**.
-2. تحت **Assets** دوس على **`Flow-Setup-1.2.0.exe`** عشان يتحمّل (حوالي 117 ميجا).
+2. تحت **Assets** دوس على **`Flow-Setup-1.3.0.exe`** عشان يتحمّل (حوالي 117 ميجا).
 
 **المطلوب:** Windows 10 أو 11 (64-bit). مش محتاج تثبّت أي حاجة تانية.
 
@@ -85,10 +85,11 @@ Flow برنامج مهام لـ Windows. مهامك بتكون على شكل ك�
 - **توزيع مهمة:** القائد يفتح تبويب **Team** ويكتب مثلاً `Prepare report friday 10am !1 @omar`.
 - **عند العضو:** الكارت بيوصل في أول عمود وعليه اسم القائد. العضو يحرّكه ويخلّصه بس، والقائد هو اللي يعدّل العنوان والميعاد والأولوية أو يمسحه.
 - **كارت العضو:** في تبويب **Team** دوس على اسم أي عضو، هيظهرلك كروته (To do / In progress / Done)، ونسبة الكروت اللي خلصت في ميعادها، والمتأخر، وكام كارت خلّص كل أسبوع.
+- **إشعار للقائد:** لما عضو يخلّص كارت، القائد بيجيله إشعار من ويندوز. تقدر تقفله من إعدادات الفريق (**Tell me when someone finishes a card**).
 
 ### البروفايل
 
-دوس على الدايرة اللي فوق على اليمين. هتلاقي اسمك وصورتك وإحصائياتك: كام كارت خلّصت، والأيام المتتالية، ووقت التركيز في الشهر، وأكتر يوم بتشتغل فيه. من **Edit** تغيّر اسمك أو تحط صورة. لو إنت في فريق، الاسم الجديد بيظهر لفريقك، أما الصورة فبتفضل على جهازك.
+دوس على الدايرة اللي فوق على اليمين. هتلاقي اسمك وصورتك وإحصائياتك: كام كارت خلّصت، والأيام المتتالية، ووقت التركيز في الشهر، وأكتر يوم بتشتغل فيه. من **Edit** تغيّر اسمك أو تحط صورة. لو إنت في فريق، فريقك بيشوف اسمك وصورتك (نسخة صغيرة منها على سيرفر الفريق).
 
 ### بياناتك
 
@@ -112,7 +113,7 @@ Flow is a to-do app for Windows. Your tasks are cards on a kanban board, and a s
 ### Download
 
 1. Go to **[Releases](https://github.com/ashohdy/flow-todo/releases/latest)**.
-2. Under **Assets**, click **`Flow-Setup-1.2.0.exe`** (about 117 MB).
+2. Under **Assets**, click **`Flow-Setup-1.3.0.exe`** (about 117 MB).
 
 **Requirements:** Windows 10 or 11 (64-bit). Nothing else to install.
 
@@ -178,12 +179,13 @@ A team leader assigns cards in Flow. They appear on each member's board, and the
 - **Members:** **Settings → Team → Join a team**, paste the code, and enter a name, email and password.
 - **Sign out and in:** **Settings → Team → Sign out** takes the team's cards off this PC while you stay in the team. **Sign in** with the code, your email and password brings them back, on this PC or another.
 - **Member cards:** in the **Team** view, click a member's name to see their cards by status, how many were finished on time, what's overdue and how many they finished each week.
+- **Finish notices:** the leader gets a Windows notification when a member finishes a card. Turn it off in Team settings (**Tell me when someone finishes a card**).
 - **Assigning:** the leader opens the **Team** tab and types e.g. `Prepare report friday 10am !1 @omar`.
 - **On the member's board:** the card arrives in the first column, tagged with the leader's name. Members move and finish it. Only the leader changes its title, date or priority, or deletes it.
 
 ### Profile
 
-Click the round button at the top right for your name, photo and stats: cards finished, your streak, focus time this month and your busiest day. **Edit** changes your name or adds a photo. In a team, your new name shows to the team; the photo stays on your PC.
+Click the round button at the top right for your name, photo and stats: cards finished, your streak, focus time this month and your busiest day. **Edit** changes your name or adds a photo. In a team, your team sees your name and photo (a small copy is kept on the team server).
 
 ### Your data
 

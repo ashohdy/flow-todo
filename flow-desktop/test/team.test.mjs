@@ -51,11 +51,12 @@ test('board vs server comparison', () => {
 });
 
 // One Flow install: a store with a board-like apply step, and a Team on a shared fake server.
-function install(serverFile) {
+function install(serverFile, opts = {}) {
   const store = new Store(tmp(), { token: 't' });
   store.view = { columns: COLS, tasks: [], projects: [] };
   let saved = null;
-  const team = new Team({ store, connect: () => fakeBackend(serverFile), load: () => saved, save: c => { saved = c; } });
+  const finished = [];
+  const team = new Team({ store, connect: () => fakeBackend(serverFile, opts), load: () => saved, save: c => { saved = c; }, onFinished: list => finished.push(...list) });
   teams.push(team);
   // What the board does with {op:'team'}: add, update and remove the team's cards.
   const applyBoard = () => {
@@ -70,7 +71,7 @@ function install(serverFile) {
     }
     store.ops = store.ops.filter(x => x.op !== 'team');
   };
-  return { store, team, applyBoard, cfg: () => saved };
+  return { store, team, applyBoard, cfg: () => saved, finished };
 }
 
 test('leader assigns, member gets it, moves it, leader sees the status', async () => {
@@ -373,4 +374,74 @@ test('renaming yourself shows the new name to the team, and on the cards you ass
   await M.team.sync(); M.applyBoard();
   assert.equal(M.store.view.tasks[0].team.by, 'Mona S', 'the card follows the leader’s new name');
   await assert.rejects(M.team.rename('  '), /Enter your name/);
+});
+
+test('the leader hears when a member finishes a card: once, and not for old ones', async () => {
+  const { server, L, M } = await pair();
+  await L.team.assign({ title: 'Done before', assignee: M.cfg().userId });
+  await M.team.sync(); M.applyBoard();
+  M.store.view.tasks[0].col = 'done'; M.store.view.tasks[0].done = true; await M.team.sync();
+  // A leader whose Flow first looks now (e.g. just updated to 1.3) isn't told about what was finished before.
+  delete L.cfg().seenDone;
+  await L.team.sync();
+  assert.deepEqual(L.finished, [], 'cards finished before the first look are not news');
+
+  await L.team.assign({ title: 'Prepare report', assignee: M.cfg().userId });
+  await L.team.assign({ title: 'My own job', assignee: L.cfg().userId });
+  await M.team.sync(); M.applyBoard();
+  M.store.view.tasks.find(t => t.title === 'Prepare report').col = 'done';
+  await M.team.sync();
+  await L.team.sync(); await L.team.sync();
+  assert.deepEqual(L.finished.map(x => [x.name, x.title]), [['Omar', 'Prepare report']], 'once');
+
+  // Finished while the leader's Flow was closed: told on the next start.
+  await L.team.assign({ title: 'Call supplier', assignee: M.cfg().userId });
+  await M.team.sync(); M.applyBoard();
+  const saved = L.cfg();
+  M.store.view.tasks.find(t => t.title === 'Call supplier').col = 'done'; await M.team.sync();
+  const told = [];
+  const again = new Team({ store: L.store, connect: () => fakeBackend(server), load: () => ({ ...saved }), save: () => {}, onFinished: l => told.push(...l) });
+  teams.push(again);
+  again.backend = fakeBackend(server); await again.backend.signIn('m@example.com', 'secret123');
+  await again.sync();
+  assert.deepEqual(told.map(x => x.title), ['Call supplier']);
+
+  // Off in Team settings: no more news.
+  await L.team.setNotify(false);
+  assert.equal((await L.team.status()).notify, false);
+  await L.team.assign({ title: 'Quiet one', assignee: M.cfg().userId });
+  await M.team.sync(); M.applyBoard();
+  M.store.view.tasks.find(t => t.title === 'Quiet one').col = 'done'; await M.team.sync();
+  await L.team.sync();
+  assert.ok(!L.finished.some(x => x.title === 'Quiet one'));
+});
+
+test('a member’s photo reaches the team, and is read again only when it changes', async () => {
+  const { server, L, M } = await pair();
+  const photo = 'data:image/jpeg;base64,' + 'B'.repeat(800);
+  await M.team.setPhoto(photo);
+  await L.team.sync();
+  let st = await L.team.status();
+  assert.equal(st.members.find(m => m.name === 'Omar').photo, photo);
+  assert.equal(st.members.find(m => m.name === 'Mona').photo, '');
+  let reads = 0;
+  const b = L.team.backend, orig = b.avatars.bind(b);
+  b.avatars = async (...a) => { reads++; return orig(...a); };
+  await L.team.sync(); await L.team.sync();
+  assert.equal(reads, 0, 'unchanged photos aren’t fetched again');
+  await M.team.setPhoto('');
+  await L.team.sync();
+  assert.equal((await L.team.status()).members.find(m => m.name === 'Omar').photo, '', 'removed');
+  await assert.rejects(M.team.setPhoto('javascript:alert(1)'), /JPEG/);
+  await assert.rejects(M.team.setPhoto('data:image/jpeg;base64,' + 'A'.repeat(20001)), /too big/);
+});
+
+test('a team server not yet updated for photos: Flow works, and says what to do', async () => {
+  const server = path.join(tmp(), 'server.json');
+  const L = install(server, { noPhotos: true }), M = install(server, { noPhotos: true });
+  const { code } = await L.team.create({ url: 'https://x.supabase.co', key: 'k', teamName: 'Ops', name: 'Mona', email: 'm@example.com', password: 'secret123' });
+  await M.team.join({ code, name: 'Omar', email: 'o@example.com', password: 'secret123' });
+  await L.team.sync();
+  assert.deepEqual((await L.team.status()).members.map(m => m.photo), ['', '']);
+  await assert.rejects(M.team.setPhoto('data:image/jpeg;base64,AAAA'), /run supabase\/schema\.sql again/);
 });

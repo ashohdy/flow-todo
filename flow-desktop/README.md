@@ -4,7 +4,7 @@ Flow (the kanban board with the floating pin) as an installable Windows program.
 
 ## Install on a PC
 
-Run `dist/Flow-Setup-1.2.0.exe`. The installer isn't code-signed, so the first time Windows SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
+Run `dist/Flow-Setup-1.3.0.exe`. The installer isn't code-signed, so the first time Windows SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
 
 Your cards are kept in `%APPDATA%\Flow\`. You can change the folder in Flow under Settings → Your cards → Change folder.
 

@@ -24,7 +24,7 @@ function supabaseBackend({ url, key }, storage) {
     auth: { storage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'flow-team' },
     realtime: { params: { eventsPerSecond: 5 } },
   });
-  let uid = null;
+  let uid = null, noPhotos = false;
   return {
     /** Signs in, or (unless create is false) makes the account the first time. Returns the user id. */
     async signIn(email, password, { create = true } = {}) {
@@ -58,7 +58,17 @@ function supabaseBackend({ url, key }, storage) {
     joinTeam: async (code, name) => must(await sb.rpc('join_team', { p_code: code, p_name: name })),
     inviteCode: async teamId => must(await sb.rpc('invite_code', { p_team: teamId })),
     newInviteCode: async teamId => must(await sb.rpc('new_invite_code', { p_team: teamId })),
-    members: async teamId => must(await sb.from('members').select('user_id,name,role,joined_at').eq('team_id', teamId).order('joined_at')),
+    // A team server set up before Flow 1.3 has no photo columns: then read without them.
+    async members(teamId) {
+      if (!noPhotos) {
+        const r = await sb.from('members').select('user_id,name,role,joined_at,avatar_v').eq('team_id', teamId).order('joined_at');
+        if (!r.error || !/avatar_v/.test(r.error.message || '')) return must(r);
+        noPhotos = true;
+      }
+      return must(await sb.from('members').select('user_id,name,role,joined_at').eq('team_id', teamId).order('joined_at'));
+    },
+    avatars: async (teamId, ids) => must(await sb.from('members').select('user_id,avatar').eq('team_id', teamId).in('user_id', ids)),
+    setAvatar: async (teamId, avatar, v) => must(await sb.from('members').update({ avatar, avatar_v: v }).eq('team_id', teamId).eq('user_id', uid)),
     rename: async (teamId, name) => must(await sb.from('members').update({ name }).eq('team_id', teamId).eq('user_id', uid)),
     // All of them: a card missing from this list would be taken off the member's board.
     myTasks: teamId => everyRow(() => sb.from('team_tasks').select(TASK_COLS).eq('team_id', teamId).eq('assignee', uid).is('deleted_at', null).order('created_at', { ascending: false }).order('id')),

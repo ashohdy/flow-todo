@@ -311,7 +311,7 @@ async function waitLoop() {
 function applyOps(ops) {
   ops = ops.filter(o => o.seq > (db.opSeq || 0)).sort((a, b) => a.seq - b.seq);
   if (!ops.length) return;
-  let show = null;
+  let show = null, teamView = false;
   const msgs = [];
   commit(() => {
     for (const o of ops) {
@@ -327,11 +327,13 @@ function applyOps(ops) {
         const n = rollover();
         if (n) msgs.push(`Moved ${plural(n, 'card')} to tomorrow`);
       } else if (o.op === 'show' && task(o.id)) show = o.id;
+      else if (o.op === 'team-view') teamView = true;   // a click on a "team card done" notification
       else if (o.op === 'team' && o.team && Array.isArray(o.tasks)) { const m = applyTeam(o); if (m) msgs.push(m); }
     }
     return msgs.length > 1 ? `${msgs.length} updates` : msgs[0];
   }, { toast: m => m, undoable: !ops.some(o => o.op === 'team') });   // team cards come back from the server anyway
   if (show) openTask(show);
+  if (teamView && isLeader()) { ui.view = 'team'; lsSet('flow.view', 'team'); render(); }
 }
 
 // The member's assigned cards, as the team server has them (sent by the desktop app): add, update, remove.

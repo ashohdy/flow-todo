@@ -66,10 +66,11 @@ function renderTeamDlg() {
       h += `<h3>Team code</h3><p class="hint">Send this to the people you want in the team. They paste it in Flow → Settings → Team → Join a team.</p>
         <textarea class="field t-code" id="tCodeOut" rows="3" readonly spellcheck="false">${esc(st.code || 'Loading…')}</textarea>
         <div class="btn-row"><button type="button" class="btn" data-tact="copy"${st.code ? '' : ' disabled'}>${tui.copied ? 'Copied' : 'Copy code'}</button><button type="button" class="btn plain" data-tact="newcode" title="The old code stops working. People already in the team stay.">New code</button>
-        <button type="button" class="btn primary" data-tact="view">${ICON.team}Open the Team view</button></div>`;
+        <button type="button" class="btn primary" data-tact="view">${ICON.team}Open the Team view</button></div>
+        <label class="tf-check"><input type="checkbox" data-tact="notify"${st.notify ? ' checked' : ''}> Tell me when someone finishes a card</label>`;
     }
     const ms = st.members || [];
-    h += `<h3>Members <span class="hint">${ms.length}</span></h3><ul class="mlist">${ms.map(m => `<li><span class="avatar">${esc((m.name || '?').slice(0, 1).toUpperCase())}</span><span dir="auto">${esc(m.name)}</span>${m.role === 'leader' ? '<small>leader</small>' : ''}${m.id === st.userId ? '<small>you</small>' : ''}
+    h += `<h3>Members <span class="hint">${ms.length}</span></h3><ul class="mlist">${ms.map(m => `<li>${avatarHTML(m.name, memberPhoto(m))}<span dir="auto">${esc(m.name)}</span>${m.role === 'leader' ? '<small>leader</small>' : ''}${m.id === st.userId ? '<small>you</small>' : ''}
         ${st.role === 'leader' && m.role !== 'leader' ? `<button type="button" class="btn plain danger" data-tact="kick" data-uid="${esc(m.id)}">${tui.delArm === m.id ? 'Click again to remove' : 'Remove'}</button>` : ''}</li>`).join('')}</ul>
       ${st.role === 'leader' && tui.delArm && tui.delArm !== 'leave' ? `<p class="hint">Their cards stay in the Team view under <b>Unassigned</b>, for you to give to someone else.</p>` : ''}
       ${err}<div class="btn-row"><button type="button" class="btn" data-tact="logout">Sign out</button>${st.role === 'member' ? `<button type="button" class="btn danger" data-tact="leave">${tui.delArm === 'leave' ? 'Click again to leave' : 'Leave team'}</button>` : ''}</div>
@@ -82,6 +83,7 @@ $('#teamBody').addEventListener('click', async e => {
   if (m) { tui.mode = m.dataset.tmode; tui.err = ''; return renderTeamDlg(); }
   const b = e.target.closest('[data-tact]'); if (!b) return;
   const a = b.dataset.tact;
+  if (a === 'notify') { try { setTeam(await teamCall('/api/team/notify', { on: b.checked })); } catch (err) { tui.err = err.message; renderTeamDlg(); } return; }
   if (a === 'copy') { navigator.clipboard.writeText(teamS.code).then(() => { tui.copied = true; renderTeamDlg(); }); return; }
   if (a === 'view') { $('#teamDlg').close(); ui.view = 'team'; lsSet('flow.view', 'team'); return render(); }
   if ((a === 'kick' && tui.delArm !== b.dataset.uid) || (a === 'leave' && tui.delArm !== 'leave')) { tui.delArm = a === 'kick' ? b.dataset.uid : 'leave'; return renderTeamDlg(); }
@@ -111,6 +113,7 @@ $('#teamBody').addEventListener('submit', async e => {
     const r = await teamCall(path, body);
     tui.busy = false; setTeam(r); renderTeamDlg();
     if (!db.profile.name && r.name) commit(() => { db.profile.name = r.name; });   // the profile starts with the name you joined as
+    if (db.profile.photo && !st.joined && r.joined) sharePhoto(db.profile.photo);  // and the team gets your photo
     toast(st.joined ? 'Signed in' : tui.mode === 'signin' ? `Signed in to ${r.teamName}` : tui.mode === 'join' ? `You joined ${r.teamName}` : `Team “${r.teamName}” created. Send the team code to your team.`);
   } catch (err) {
     tui.busy = false; tui.err = err.message; renderTeamDlg();
@@ -137,6 +140,8 @@ $('#teamBody').addEventListener('input', e => {
 
 /* ---- Team view (leader) ---- */
 const TSTAT = [['todo', 'To do'], ['doing', 'In progress'], ['done', 'Done']];
+// Your own photo from your profile (sharper), anyone else's from the team server.
+const memberPhoto = m => (m.id === teamS.userId && db.profile.photo) || m.photo || '';
 const memberName = id => (teamS.members.find(m => m.id === id) || {}).name || 'Nobody';
 // Cards whose person left or was removed: the server keeps them with no one assigned.
 const unassigned = st => st.tasks.filter(t => !st.members.some(m => m.id === t.assignee));
@@ -176,7 +181,7 @@ function teamRowsHTML() {
   const looseRows = loose.filter(recent);
   return alone + (looseRows.length ? row(open => `<div class="trow-h"><span class="avatar loose">?</span><b>Unassigned</b>
       <small>${open ? plural(open, 'open card') : 'Nothing open'} · from people who left. Click a card to give it to someone.</small></div>`, looseRows, ' unassigned') : '') +
-    members.map(m => row((open, done) => `<div class="trow-h"><button type="button" class="tmember" data-member="${esc(m.id)}" title="${esc(m.name)}: open their card">${avatarHTML(m.name, m.id === st.userId ? db.profile.photo : '')}<b dir="auto">${esc(m.name)}</b></button>${m.id === st.userId ? '<small>you</small>' : ''}
+    members.map(m => row((open, done) => `<div class="trow-h"><button type="button" class="tmember" data-member="${esc(m.id)}" title="${esc(m.name)}: open their card">${avatarHTML(m.name, memberPhoto(m))}<b dir="auto">${esc(m.name)}</b></button>${m.id === st.userId ? '<small>you</small>' : ''}
         <small>${open ? `${plural(open, 'open card')}` : 'Nothing open'}${done ? ` · ${done} ${doneWord}` : ''}</small>
         <button type="button" class="btn plain" data-assign-to="${esc(m.id)}">${ICON.plus}Assign</button></div>`, st.tasks.filter(t => t.assignee === m.id && recent(t)))).join('') +
     `<div class="t-older">${st.older ? '<small>Showing every finished card.</small>' : '<button type="button" class="btn plain" data-team-older>Show cards finished earlier</button>'}</div>` +
@@ -303,7 +308,7 @@ function renderMember() {
     return { label, n: done.filter(t => { const k = isoOf(Date.parse(t.doneAt)); return k >= from && k <= to; }).length }; });
   const max = Math.max(1, ...weeks.map(w => w.n));
   const metric = (label, val, note) => `<div class="metric"><small>${label}</small><b>${val}</b><span>${note}</span></div>`;
-  $('#memberBody').innerHTML = `<div class="pf-head">${avatarHTML(m.name, me ? db.profile.photo : '', 'lg')}
+  $('#memberBody').innerHTML = `<div class="pf-head">${avatarHTML(m.name, memberPhoto(m), 'lg')}
       <div class="grow"><b dir="auto">${esc(m.name)}</b><small>${m.role === 'leader' ? 'Team leader' : 'Member'}${me ? ' · you' : ''}${m.joinedAt ? ` · joined ${esc(dayInText(isoOf(Date.parse(m.joinedAt))))}` : ''}</small></div></div>
     <div class="metrics pf-metrics">
       ${metric('To do', n('todo'), overdue.length ? `<span class="overdue">${overdue.length} overdue</span>` : 'nothing overdue')}

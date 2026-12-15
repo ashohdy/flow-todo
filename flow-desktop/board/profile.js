@@ -1,6 +1,6 @@
 /* =================== profile =================== */
-// Your name and photo (kept in tasks.json, on this PC) and what you've done in Flow. In a team, the
-// name is also the one your team sees; the photo never leaves this PC.
+// Your name and photo (kept in tasks.json) and what you've done in Flow. In a team, your team sees the
+// name, and a smaller copy of the photo (64 px) on the team server.
 const pfui = { edit: false, photo: null, err: '' };
 // Declarations, not consts: the header draws the profile button before this part of the script has run.
 function myName() { return db.profile.name || (teamS && teamS.joined ? teamS.name : ''); }
@@ -73,7 +73,7 @@ function profileHTML() {
       <p class="hint">${st ? 'Your team sees this name.' : 'Shown on your board, and used when you join a team.'}</p>
       <div class="btn-row"><button type="button" class="btn" data-pf="photo">${photo ? 'Change photo' : 'Add a photo'}</button>${photo ? '<button type="button" class="btn plain" data-pf="nophoto">Remove photo</button>' : ''}
         <input type="file" id="pfFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden></div>
-      <p class="hint">Your photo stays on this PC. Your team sees your initials.</p>
+      <p class="hint">${st ? 'Your team sees this photo too.' : 'Your photo stays on this PC until you join a team.'}</p>
       <p class="t-err" role="alert">${esc(pfui.err)}</p>
       <div class="btn-row"><span class="spacer"></span><button type="button" class="btn plain" data-pf="cancel">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`;
   return `${head}${edit}
@@ -90,16 +90,22 @@ function renderProfile() { $('#profileBody').innerHTML = profileHTML(); }
 function openProfile() { Object.assign(pfui, { edit: false, photo: null, err: '' }); renderProfile(); $('#profileDlg').showModal(); }
 $('#profileBtn').addEventListener('click', openProfile);
 
-// A small square JPEG (128 px), so tasks.json stays light.
+// A small square JPEG: 128 px for this PC, so tasks.json stays light; 64 px for the team, a few KB.
+async function squareJpeg(src, S, q) {
+  const img = new Image(); img.src = src; await img.decode();
+  const c = document.createElement('canvas'), k = Math.min(img.naturalWidth, img.naturalHeight);
+  c.width = c.height = S;
+  c.getContext('2d').drawImage(img, (img.naturalWidth - k) / 2, (img.naturalHeight - k) / 2, k, k, 0, 0, S, S);
+  return c.toDataURL('image/jpeg', q);
+}
 async function shrinkPhoto(file) {
   const url = URL.createObjectURL(file);
-  try {
-    const img = new Image(); img.src = url; await img.decode();
-    const S = 128, c = document.createElement('canvas'), k = Math.min(img.naturalWidth, img.naturalHeight);
-    c.width = c.height = S;
-    c.getContext('2d').drawImage(img, (img.naturalWidth - k) / 2, (img.naturalHeight - k) / 2, k, k, 0, 0, S, S);
-    return c.toDataURL('image/jpeg', 0.85);
-  } finally { URL.revokeObjectURL(url); }
+  try { return await squareJpeg(url, 128, 0.85); } finally { URL.revokeObjectURL(url); }
+}
+/** Send your photo (or its removal) to the team. Returns an error message, or ''. */
+async function sharePhoto(photo) {
+  try { setTeam(await teamCall('/api/team/photo', { photo: photo ? await squareJpeg(photo, 64, 0.8) : '' })); return ''; }
+  catch (err) { return err.message; }
 }
 $('#profileBody').addEventListener('click', e => {
   const b = e.target.closest('[data-pf]'); if (!b) return;
@@ -126,7 +132,9 @@ $('#profileBody').addEventListener('submit', async e => {
   if (st && name !== st.name) {
     try { setTeam(await teamCall('/api/team/rename', { name })); } catch (err) { pfui.err = err.message; renderProfile(); $('#pfName').value = name; return; }
   }
+  const photoChanged = photo !== db.profile.photo;
   commit(() => { db.profile.name = name; db.profile.photo = photo; }, { toast: 'Profile saved' });
   Object.assign(pfui, { edit: false, photo: null, err: '' });
   renderProfile();
+  if (st && photoChanged) { const m = await sharePhoto(photo); if (m) toast(m); }
 });

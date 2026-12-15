@@ -89,6 +89,7 @@ function checkSignIn(team, email, password) {
 // The regular check, besides live updates: it catches anything a live update missed.
 const POLL_MS = 30000;
 
+const PHOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/;
 const cleanName = s => String(s || '').trim().slice(0, 60);
 const friendly = e => {
   const m = String((e && e.message) || e || 'Something went wrong');
@@ -106,9 +107,10 @@ class Team {
    * @param {(cfg: {url: string, key: string}) => object} o.connect makes a backend for a team server
    * @param {() => object|null} o.load  @param {(team: object|null) => void} o.save  where the team settings live (config.json)
    * @param {(msg: string) => void} [o.log]  @param {() => void} [o.notify] called when the team view should redraw
+   * @param {(cards: {name: string, title: string}[]) => void} [o.onFinished] leader: members finished these cards
    */
-  constructor({ store, connect, load, save, log, notify }) {
-    Object.assign(this, { store, connect, load, save, log: log || (() => {}), notify: notify || (() => {}) });
+  constructor({ store, connect, load, save, log, notify, onFinished }) {
+    Object.assign(this, { store, connect, load, save, log: log || (() => {}), notify: notify || (() => {}), onFinished: onFinished || (() => {}) });
     this.cfg = load() || null;
     this.backend = null;
     this.server = null;          // my assigned cards, as last fetched
@@ -121,6 +123,7 @@ class Team {
     this.signedOut = false;      // this run only: never saved, so a bad morning doesn't stick
     this.code = '';              // the leader's invite code, fetched once
     this.older = false;          // leader: also show cards finished more than two weeks ago (this run)
+    this.photos = {};            // user id → { v, data }: members' photos, read again only when avatar_v changes
     this.unsubscribe = null;
     // A save on the board only needs the server when a team card changed column.
     store.onChange(() => {
@@ -164,8 +167,9 @@ class Team {
       this.members = members;
       this.names = Object.fromEntries(members.map(m => [m.user_id, m.name]));
       if (!members.some(m => m.user_id === this.cfg.userId)) return this.removed();
+      await this.readPhotos(teamId, members);
       this.server = mine;
-      if (this.cfg.role === 'leader') this.all = await this.backend.teamTasks(teamId, { older: this.older });
+      if (this.cfg.role === 'leader') { this.all = await this.backend.teamTasks(teamId, { older: this.older }); this.newlyFinished(); }
       const view = this.store.view;
       const pending = this.store.ops.some(o => o.op === 'team');
       if (!pending && needsApply(view, teamId, mine, this.names)) this.queueApply();
@@ -183,6 +187,36 @@ class Team {
       this.busy = false;
       if (this.again) { this.again = false; this.soon(200); }
     }
+  }
+
+  async readPhotos(teamId, members) {
+    const changed = [];
+    for (const m of members) {
+      const have = this.photos[m.user_id];
+      if (!m.avatar_v) delete this.photos[m.user_id];
+      else if (!have || have.v !== m.avatar_v) changed.push(m);
+    }
+    if (!changed.length) return;
+    try {
+      const rows = await this.backend.avatars(teamId, changed.map(m => m.user_id));
+      for (const m of changed) {
+        const r = rows.find(x => x.user_id === m.user_id);
+        this.photos[m.user_id] = { v: m.avatar_v, data: r && PHOTO.test(r.avatar || '') ? r.avatar : '' };
+      }
+    } catch (e) { this.log(`team photos: ${e.message}`); }
+  }
+  /** Leader: tell about cards members finished since the last look (kept in cfg.seenDone, so news from
+   *  while Flow was closed comes on the next start). The first look only sets the mark. */
+  newlyFinished() {
+    const done = this.all.filter(r => r.status === 'done' && r.done_at && r.assignee && r.assignee !== this.cfg.userId);
+    const latest = Math.max(0, ...done.map(r => Date.parse(r.done_at) || 0));
+    const seen = this.cfg.seenDone;
+    if (seen == null) { this.cfg.seenDone = latest; this.save(this.cfg); return; }
+    const news = done.filter(r => Date.parse(r.done_at) > seen);
+    if (!news.length) return;
+    this.cfg.seenDone = latest; this.save(this.cfg);
+    if (this.cfg.notify === false) return;
+    try { this.onFinished(news.map(r => ({ id: r.id, name: this.names[r.assignee] || 'Someone', title: r.title }))); } catch (e) { this.log(`team notice: ${e.message}`); }
   }
 
   /** @param {false|'left'|'removed'|'signedout'} why  set when the team's cards leave this board */
@@ -296,7 +330,7 @@ class Team {
     try { if (this.backend) await this.backend.signOut(); } catch {}
     this.stop();
     this.cfg = null; this.save(null); this.backend = null;
-    this.server = null; this.all = []; this.members = []; this.code = ''; this.signedOut = false; this.older = false;
+    this.server = null; this.all = []; this.members = []; this.code = ''; this.signedOut = false; this.older = false; this.photos = {};
     this.error = why === 'removed' ? 'You’re no longer in the team.' : '';
     this.notify();
     return this.status();
@@ -346,6 +380,26 @@ class Team {
     this.cfg = { ...this.cfg, name: n }; this.save(this.cfg);
     await this.sync(); return this.status();
   }
+  /** Your photo for the team: a small JPEG data URL, or '' to remove it. */
+  async setPhoto(data) {
+    data = String(data || '');
+    if (data && !PHOTO.test(data)) throw new Error('The photo must be a JPEG picture.');
+    if (data.length > 20000) throw new Error('That photo is too big to share. Pick it again in your profile.');
+    if (!this.joined || !this.backend) throw new Error('Flow isn’t in a team');
+    const v = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    try { await this.backend.setAvatar(this.cfg.teamId, data || null, data ? v : null); }
+    catch (e) {
+      if (/avatar/i.test(e.message)) throw new Error('Your team server needs an update to share photos: your team leader should run supabase/schema.sql again, as in the setup guide.');
+      throw new Error(friendly(e));
+    }
+    await this.sync(); return this.status();
+  }
+  /** Leader: notices when a member finishes a card, on or off (saved with the team settings). */
+  async setNotify(on) {
+    this.leaderOnly();
+    this.cfg = { ...this.cfg, notify: !!on }; this.save(this.cfg);
+    return this.status();
+  }
   async showOlder() {
     this.leaderOnly();
     this.older = true;
@@ -363,9 +417,10 @@ class Team {
     const s = {
       joined: true, teamId: this.cfg.teamId, role: this.cfg.role, teamName: this.cfg.teamName, name: this.cfg.name, userId: this.cfg.userId,
       online: this.online, error: this.error, signedOut: this.signedOut, older: this.older,
-      members: this.members.map(m => ({ id: m.user_id, name: m.name, role: m.role, joinedAt: m.joined_at || null })),
+      members: this.members.map(m => ({ id: m.user_id, name: m.name, role: m.role, joinedAt: m.joined_at || null, photo: (this.photos[m.user_id] || {}).data || '' })),
     };
     if (this.cfg.role === 'leader') {
+      s.notify = this.cfg.notify !== false;
       s.tasks = this.all.map(r => ({ id: r.id, assignee: r.assignee, title: r.title, notes: r.notes || '', due: r.due || '', time: r.time || '', prio: +r.prio || 0, status: r.status, doneAt: r.done_at || null, updatedAt: r.updated_at || null }));
       if (!this.code && this.backend && !this.signedOut) {
         try { this.code = await this.backend.inviteCode(this.cfg.teamId) || ''; } catch {}

@@ -4,7 +4,8 @@
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 
-function fakeBackend(file) {
+/** @param {{noPhotos?: boolean}} [opts] noPhotos: act like a team server set up before Flow 1.3 */
+function fakeBackend(file, { noPhotos = false } = {}) {
   const read = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return { users: [], teams: [], members: [], tasks: [] }; } };
   const write = s => fs.writeFileSync(file, JSON.stringify(s, null, 1));
   const id = () => crypto.randomUUID();
@@ -52,7 +53,17 @@ function fakeBackend(file) {
     },
     async inviteCode(t) { const s = read(); return leaderOf(s, t) ? s.teams.find(x => x.id === t).invite_code : null; },
     async newInviteCode(t) { return change(s => { if (!leaderOf(s, t)) throw new Error('Only the team leader can do that'); const x = s.teams.find(y => y.id === t); x.invite_code = code(); return x.invite_code; }); },
-    async members(t) { me(); const s = read(); return memberOf(s, t) ? s.members.filter(m => m.team_id === t).map(({ user_id, name, role, joined_at }) => ({ user_id, name, role, joined_at: joined_at || null })) : []; },
+    async members(t) {
+      me(); const s = read();
+      if (!memberOf(s, t)) return [];
+      return s.members.filter(m => m.team_id === t).map(({ user_id, name, role, joined_at, avatar_v }) => ({ user_id, name, role, joined_at: joined_at || null, ...(noPhotos ? {} : { avatar_v: avatar_v || null }) }));
+    },
+    async avatars(t, ids) { me(); const s = read(); return memberOf(s, t) ? s.members.filter(m => m.team_id === t && ids.includes(m.user_id)).map(m => ({ user_id: m.user_id, avatar: m.avatar || null })) : []; },
+    async setAvatar(t, avatar, v) {
+      if (noPhotos) throw new Error('column "avatar" of relation "members" does not exist');
+      if (avatar && (avatar.length > 20000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(avatar))) throw new Error('violates check constraint "members_avatar_check"');
+      change(s => { const m = s.members.find(x => x.team_id === t && x.user_id === me()); if (m) Object.assign(m, { avatar, avatar_v: v }); });
+    },
     async rename(t, name) { change(s => { const m = s.members.find(x => x.team_id === t && x.user_id === me()); if (m) m.name = name; }); },
     async myTasks(t) { me(); return read().tasks.filter(x => x.team_id === t && x.assignee === uid && live(x)); },
     async teamTasks(t, { older = false } = {}) {

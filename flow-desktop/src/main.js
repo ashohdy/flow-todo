@@ -96,8 +96,22 @@ function openTeam() {
     store, connect, log,
     load: () => cfg.team || null,
     save: t => { if (t) cfg.team = t; else delete cfg.team; saveCfg(true); },
+    onFinished: teamFinished,
   });
   team.start();
+}
+// Leader: a Windows notification when members finish cards (one for a few, a summary for many).
+const finishedLog = [];   // for the tests
+function teamFinished(list) {
+  finishedLog.push(...list);
+  const names = [...new Set(list.map(x => x.name))];
+  const body = list.length === 1 ? `${list[0].name} finished “${list[0].title}”`
+    : `${list.length} cards finished by ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}`;
+  log(`team: ${list.length} finished`);
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title: 'Team card done', body, icon: ICON });
+  n.on('click', () => { store.addOp({ op: 'team-view' }); showBoard(); });
+  n.show();
 }
 const TEAM_ROUTES = {
   'POST /api/team/create': b => team.create(b),
@@ -113,6 +127,8 @@ const TEAM_ROUTES = {
   'POST /api/team/new-code': () => team.newCode(),
   'POST /api/team/older': () => team.showOlder(),
   'POST /api/team/rename': b => team.rename(b.name),
+  'POST /api/team/photo': b => team.setPhoto(b.photo),
+  'POST /api/team/notify': b => team.setNotify(!!b.on),
   'POST /api/team/sync': async () => { await team.sync(); return team.status(); },
 };
 
@@ -581,7 +597,7 @@ app.whenReady().then(() => {
   screen.on('display-removed', () => pin.isVisible() && placePin());
   timers.push(setInterval(tick, 1000), setInterval(watchCursor, 50));
   log(`started ${app.getVersion()}, data in ${store.dir}`);
-  global.flowTest = { store, team, cfg, showCard, openQuickAdd, hideCard, reminders, tick, get cardMode() { return cardMode; }, windows: () => ({ board, pin, card, qa }) };
+  global.flowTest = { store, team, cfg, finishedLog, showCard, openQuickAdd, hideCard, reminders, tick, get cardMode() { return cardMode; }, windows: () => ({ board, pin, card, qa }) };
 });
 app.on('second-instance', () => showBoard());
 

@@ -119,6 +119,19 @@ test('leaving and removing members', async () => {
   assert.equal((await as(LEAD, `select name from members where user_id = $1`, [OMAR]))[0].name, 'Omar K');
 });
 
+const PHOTO = 'data:image/jpeg;base64,' + 'A'.repeat(2000);
+test('members share a small photo: only their own, only a JPEG, at most 20 000 characters', async () => {
+  await as(OMAR, `update members set avatar = $1, avatar_v = 'v1' where user_id = $2`, [PHOTO, OMAR]);
+  const [o] = await as(LEAD, `select avatar, avatar_v from members where user_id = $1`, [OMAR]);
+  assert.equal(o.avatar, PHOTO); assert.equal(o.avatar_v, 'v1', 'the team sees it');
+  await as(OMAR, `update members set avatar = $1 where user_id = $2`, [PHOTO, LEAD]);
+  assert.equal((await as(LEAD, `select avatar from members where user_id = $1`, [LEAD]))[0].avatar, null, 'not someone else’s');
+  await fails(as(OMAR, `update members set avatar = 'javascript:alert(1)' where user_id = $1`, [OMAR]), /check constraint/);
+  await fails(as(OMAR, `update members set avatar = $1 where user_id = $2`, ['data:image/jpeg;base64,' + 'A'.repeat(20001), OMAR]), /check constraint/);
+  await as(OMAR, `update members set avatar = null, avatar_v = 'v2' where user_id = $1`, [OMAR]);   // remove it
+  assert.equal((await as(LEAD, `select avatar from members where user_id = $1`, [OMAR]))[0].avatar, null);
+});
+
 test('signed-out visitors get nothing', async () => {
   await db.exec('set role anon;');
   try {
@@ -141,4 +154,6 @@ test('a 1.1 project updates in place: running the new script over it keeps its d
   const rows = await as(LEAD, `select title, assignee, deleted_at from team_tasks`, [], old);
   assert.deepEqual(rows, [{ title: 'Before the update', assignee: null, deleted_at: null }], 'kept, unassigned');
   assert.equal((await as(LEAD, `select 1 from members`, [], old)).length, 1);
+  await as(LEAD, `update members set avatar = $1, avatar_v = 'v1' where user_id = $2`, [PHOTO, LEAD], old);   // photos work after the update
+  assert.equal((await as(LEAD, `select avatar_v from members`, [], old))[0].avatar_v, 'v1');
 });

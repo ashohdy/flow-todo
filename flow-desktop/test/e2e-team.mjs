@@ -113,10 +113,39 @@ try {
     await M.board.waitForSelector('#profileBody:has-text("Ops team · Member")');
     await M.board.click('[data-pf="edit"]');
     await M.board.fill('#pfName', 'Omar Khaled');
+    // A 1×1 PNG: the team gets a 64 px JPEG of it.
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
+    await M.board.setInputFiles('#pfFile', { name: 'me.png', mimeType: 'image/png', buffer: png });
+    await M.board.waitForSelector('#profileBody .pf-head .has-photo img');
     await M.board.click('#pfForm [type=submit]');
     await M.board.waitForSelector('#profileBody .pf-head:has-text("Omar Khaled")', { timeout: 8000 });
     await M.board.keyboard.press('Escape');
     await L.board.waitForSelector('.trow [data-member]:has-text("Omar Khaled")', { timeout: 12000 });
+    await L.board.waitForSelector('.trow [data-member]:has-text("Omar Khaled") .has-photo img', { timeout: 12000 });
+    const shared = await L.board.getAttribute('.trow [data-member]:has-text("Omar Khaled") .has-photo img', 'src');
+    assert.match(shared, /^data:image\/jpeg;base64,/);
+    assert.ok(shared.length < 20000, 'a small copy');
+    await L.board.screenshot({ path: path.join(shots, 'team-photos.png') });
+  });
+
+  await step('the leader is told when Omar finishes a card', async () => {
+    assert.deepEqual(await L.app.evaluate(() => global.flowTest.finishedLog.map(x => x.title)), [], 'nothing yet');
+    await M.board.click('.card:has-text("Monthly call with the supplier") .body');
+    const done = await M.board.evaluate(() => [...document.querySelectorAll('#pf-col option')].at(-1).value);
+    await M.board.selectOption('#pf-col', done);
+    await M.board.keyboard.press('Escape');
+    await until(async () => (await L.app.evaluate(() => global.flowTest.finishedLog.map(x => x.title))).includes('Monthly call with the supplier'), 'the leader’s notice');
+    const log = await L.app.evaluate(() => global.flowTest.finishedLog);
+    assert.equal(log.length, 1); assert.equal(log[0].name, 'Omar Khaled');
+    // The switch in Team settings turns it off.
+    await L.board.click('#settingsBtn'); await L.board.click('[data-team="dlg"]');
+    await L.board.click('[data-tact="notify"]');
+    await L.board.waitForFunction(() => !document.querySelector('[data-tact="notify"]').checked);
+    await L.board.screenshot({ path: path.join(shots, 'team-leader-settings.png') });
+    await until(async () => (await L.app.evaluate(() => global.flowTest.cfg.team.notify)) === false, 'saved off');
+    await L.board.click('[data-tact="notify"]');
+    await until(async () => (await L.app.evaluate(() => global.flowTest.cfg.team.notify)) === true, 'saved on');
+    await L.board.keyboard.press('Escape');
   });
 
   await step('leader edits and deletes; the member’s board follows', async () => {

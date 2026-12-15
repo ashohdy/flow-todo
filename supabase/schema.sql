@@ -23,6 +23,16 @@ create table if not exists public.members (
   primary key (team_id, user_id)
 );
 
+-- Profile photos (Flow 1.3): a small JPEG each member may set on their own row. avatar_v changes with
+-- it, so Flow reads the photos only when one changed, not on every check.
+alter table public.members add column if not exists avatar text;
+alter table public.members add column if not exists avatar_v text;
+alter table public.members drop constraint if exists members_avatar_check;
+alter table public.members add constraint members_avatar_check
+  check (avatar is null or (length(avatar) <= 20000 and avatar ~ '^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$'));
+alter table public.members drop constraint if exists members_avatar_v_check;
+alter table public.members add constraint members_avatar_v_check check (avatar_v is null or length(avatar_v) <= 40);
+
 create table if not exists public.team_tasks (
   id         uuid primary key default gen_random_uuid(),
   team_id    uuid not null references public.teams (id) on delete cascade,
@@ -94,7 +104,7 @@ grant select, insert, update, delete on public.team_tasks to authenticated;
 
 -- Members can't change a role or join another team by writing rows: only through these functions.
 revoke insert, update on public.members from authenticated, anon;
-grant update (name) on public.members to authenticated;
+grant update (name, avatar, avatar_v) on public.members to authenticated;
 revoke all on public.teams from anon;
 revoke all on public.members from anon;
 revoke all on public.team_tasks from anon;
