@@ -21,7 +21,10 @@ const ICON = path.join(APP_DIR, 'icon.ico').replace(`app.asar${path.sep}`, `app.
 if (process.env.FLOW_USER_DATA) app.setPath('userData', process.env.FLOW_USER_DATA);   // tests
 protocol.registerSchemesAsPrivileged([{ scheme: 'flow', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
-app.setAppUserModelId(APP_ID);
+// Windows names notifications after the Start Menu shortcut with this id. Development and test runs
+// (plain electron.exe) get their own id: Electron adds an "Electron" shortcut for the program that
+// sends a notification, and with the real id Windows would then label Flow's notifications "Electron".
+app.setAppUserModelId(app.isPackaged ? APP_ID : `${APP_ID}.dev`);
 
 // ---------------------------------------------------------------- config (this PC only, never synced)
 const CONFIG = path.join(app.getPath('userData'), 'config.json');
@@ -108,9 +111,19 @@ function teamFinished(list) {
   const body = list.length === 1 ? `${list[0].name} finished “${list[0].title}”`
     : `${list.length} cards finished by ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}`;
   log(`team: ${list.length} finished`);
-  if (!Notification.isSupported()) return;
-  const n = new Notification({ title: 'Team card done', body, icon: ICON });
-  n.on('click', () => { store.addOp({ op: 'team-view' }); showBoard(); });
+  notify('Team card done', body, () => { store.addOp({ op: 'team-view' }); showBoard(); });
+}
+// A Windows notification. Kept referenced until it closes, so a click still works later from the
+// notification centre; and Windows' answer is logged, so flow.log says whether it really showed.
+const notes = new Set();
+function notify(title, body, onClick) {
+  if (!Notification.isSupported()) { log(`notification not supported: ${title}`); return; }
+  const n = new Notification({ title, body, icon: ICON });
+  notes.add(n);
+  n.on('show', () => log(`notification shown: ${title}`));
+  n.on('failed', (_e, err) => { log(`notification failed: ${title}: ${err}`); notes.delete(n); });
+  n.on('close', () => notes.delete(n));
+  n.on('click', () => { notes.delete(n); if (onClick) onClick(); });
   n.show();
 }
 const TEAM_ROUTES = {
@@ -379,9 +392,7 @@ function showNextReminder() {
   if (!reminders.length || cardMode === 'reminder' || cardMode === 'wrap') return;
   if (!cfg.pinOn) {   // no pin: a Windows notification instead
     const r = reminders.shift();
-    const n = new Notification({ title: alarmKicker(r), body: r.title, icon: ICON });
-    n.on('click', () => { if (r.kind !== 'routine') store.addOp({ op: 'show', id: r.id }); showBoard(); });
-    n.show();
+    notify(alarmKicker(r), r.title, () => { if (r.kind !== 'routine') store.addOp({ op: 'show', id: r.id }); showBoard(); });
     return showNextReminder();
   }
   if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0; }
@@ -573,7 +584,7 @@ function tick() {
     for (const r of store.dueAlarms(cfg.marks)) if (!reminders.some(x => x.key === r.key)) reminders.push(r);
     if (store.wrapUpDue(cfg.marks) && cardMode !== 'reminder') {
       if (cfg.pinOn) { if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0; } showPin(); showCard('wrap'); }
-      else new Notification({ title: 'Flow wrap-up', body: `${store.doneTodayCount()} done today, ${store.todayTasks().length} left. Open Flow to move them to tomorrow.` }).show();
+      else notify('Flow wrap-up', `${store.doneTodayCount()} done today, ${store.todayTasks().length} left. Open Flow to move them to tomorrow.`, showBoard);
     }
     if (store.dailyBackup(cfg.marks)) saveCfg();
     if (reminders.length) showNextReminder();
@@ -597,7 +608,7 @@ app.whenReady().then(() => {
   screen.on('display-removed', () => pin.isVisible() && placePin());
   timers.push(setInterval(tick, 1000), setInterval(watchCursor, 50));
   log(`started ${app.getVersion()}, data in ${store.dir}`);
-  global.flowTest = { store, team, cfg, finishedLog, showCard, openQuickAdd, hideCard, reminders, tick, get cardMode() { return cardMode; }, windows: () => ({ board, pin, card, qa }) };
+  global.flowTest = { store, team, cfg, finishedLog, notes, showCard, openQuickAdd, hideCard, reminders, tick, get cardMode() { return cardMode; }, windows: () => ({ board, pin, card, qa }) };
 });
 app.on('second-instance', () => showBoard());
 

@@ -18,6 +18,7 @@ npm start          # build the board and run Flow from source
 npm test           # parser, data, team sync and team server rules (in-memory Postgres)
 npm run e2e        # drives the real program; screenshots go to test/shots/
 npm run e2e:team   # two copies of Flow, leader and member, on a fake team server
+npm run check:notify   # after npm run dist: a real "Team card done" notification on screen, captured to test/shots
 npm run dist       # build dist/Flow-Setup-<version>.exe
 ```
 

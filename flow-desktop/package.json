@@ -14,7 +14,8 @@
     "test": "node test/parse.test.mjs && node --test test/store.test.mjs test/team.test.mjs test/schema.test.mjs test/updater.test.mjs",
     "e2e": "node test/e2e.mjs",
     "dist": "npm run board && npm test && node tools/dist.mjs",
-    "e2e:team": "node test/e2e-team.mjs"
+    "e2e:team": "node test/e2e-team.mjs",
+    "check:notify": "node test/notify-check.mjs"
   },
   "build": {
     "appId": "com.flow.desktop",
