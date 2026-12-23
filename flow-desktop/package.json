@@ -1,7 +1,7 @@
 {
   "name": "flow-desktop",
   "productName": "Flow",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Flow: a kanban to-do board with a floating pin",
   "author": "Flow",
   "license": "UNLICENSED",
@@ -11,7 +11,7 @@
     "board": "node tools/build-board.mjs",
     "icon": "electron tools/make-icon.js",
     "start": "npm run board && electron .",
-    "test": "node test/parse.test.mjs && node --test test/store.test.mjs test/team.test.mjs test/schema.test.mjs test/updater.test.mjs",
+    "test": "node test/parse.test.mjs && node --test test/store.test.mjs test/team.test.mjs test/team-supabase.test.mjs test/schema.test.mjs test/updater.test.mjs",
     "e2e": "node test/e2e.mjs",
     "dist": "npm run board && npm test && node tools/dist.mjs",
     "e2e:team": "node test/e2e-team.mjs",

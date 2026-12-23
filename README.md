@@ -15,7 +15,7 @@ Flow برنامج مهام لـ Windows. مهامك بتكون على شكل ك�
 ### التحميل
 
 1. ادخل صفحة **[Releases](https://github.com/ashohdy/flow-todo/releases/latest)**.
-2. تحت **Assets** دوس على **`Flow-Setup-1.3.0.exe`** عشان يتحمّل (حوالي 117 ميجا).
+2. تحت **Assets** دوس على **`Flow-Setup-1.3.1.exe`** عشان يتحمّل (حوالي 117 ميجا).
 
 **المطلوب:** Windows 10 أو 11 (64-bit). مش محتاج تثبّت أي حاجة تانية.
 
@@ -113,7 +113,7 @@ Flow is a to-do app for Windows. Your tasks are cards on a kanban board, and a s
 ### Download
 
 1. Go to **[Releases](https://github.com/ashohdy/flow-todo/releases/latest)**.
-2. Under **Assets**, click **`Flow-Setup-1.3.0.exe`** (about 117 MB).
+2. Under **Assets**, click **`Flow-Setup-1.3.1.exe`** (about 117 MB).
 
 **Requirements:** Windows 10 or 11 (64-bit). Nothing else to install.
 

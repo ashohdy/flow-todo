@@ -15,12 +15,30 @@ async function everyRow(query) {
 }
 const LEADER_DONE_DAYS = 14;   // the Team view shows open cards and those finished in the last two weeks
 
+// A renewal that failed for want of a network, not because the server refused it.
+const isOffline = error => !!error && (error.name === 'AuthRetryableFetchError' || error.status === 0 || /fetch|network/i.test(error.message));
+
 /**
  * @param {{url: string, key: string}} server
  * @param {{getItem: Function, setItem: Function, removeItem: Function}} storage where the login session is kept (encrypted)
  */
 function supabaseBackend({ url, key }, storage) {
+  // supabase-js renews the sign-in by this PC's clock. When that runs slow, the server calls the sign-in
+  // expired first: renew it then, once for all waiting requests, and send the request again.
+  let renewing = null;
+  async function fetchRenewing(input, init) {
+    const res = await fetch(input, init);
+    if (res.status !== 401 || !String(input).startsWith(`${url}/rest/`)) return res;
+    renewing = renewing || sb.auth.refreshSession().finally(() => { renewing = null; });
+    const { data, error } = await renewing;
+    if (isOffline(error)) throw new TypeError('fetch failed');
+    if (!data.session) return res;
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', `Bearer ${data.session.access_token}`);
+    return fetch(input, { ...init, headers });
+  }
   const sb = createClient(url, key, {
+    global: { fetch: fetchRenewing },
     auth: { storage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'flow-team' },
     realtime: { params: { eventsPerSecond: 5 } },
   });
@@ -43,7 +61,7 @@ function supabaseBackend({ url, key }, storage) {
       const { data, error } = await sb.auth.getSession();
       if (data.session) return (uid = data.session.user.id);
       // A refresh that failed for want of a network keeps the saved session: say so instead of "signed out".
-      if (error && (error.name === 'AuthRetryableFetchError' || error.status === 0 || /fetch|network/i.test(error.message))) throw new Error('fetch failed');
+      if (isOffline(error)) throw new Error('fetch failed');
       return (uid = null);
     },
     async signOut() { await sb.auth.signOut({ scope: 'local' }); },
