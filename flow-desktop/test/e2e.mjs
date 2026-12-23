@@ -45,6 +45,15 @@ async function grab(name) {
   const ps = `Add-Type -AssemblyName System.Drawing; $b = New-Object Drawing.Bitmap ${r.w}, ${r.h}; $g = [Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(${r.x}, ${r.y}, 0, 0, $b.Size); $b.Save('${out}')`;
   execFileSync('powershell.exe', ['-NoProfile', '-Command', ps]);
 }
+// Chromium puts a child window over each page to take its mouse input. Reads whether a Flow window's
+// is showing, after hiding it first if asked, as Windows leaves it after the PC sleeps.
+async function inputWindow(name, hide = false) {
+  const hwnd = await main(({}, n) => global.flowTest.windows()[n].getNativeWindowHandle().readUInt32LE(0), name);
+  const ps = `Add-Type -Namespace T -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);'
+$h = [T.U]::FindWindowEx([IntPtr]${hwnd}, [IntPtr]::Zero, 'Chrome_RenderWidgetHostHWND', [NullString]::Value)
+if ($h -eq [IntPtr]::Zero) { 'missing' } else { ${hide ? '[void][T.U]::ShowWindow($h, 0);' : ''} if ([T.U]::GetWindowLong($h, -16) -band 0x10000000) { 'showing' } else { 'hidden' } }`;
+  return execFileSync('powershell.exe', ['-NoProfile', '-Command', ps]).toString().trim();
+}
 const tasksJson = () => JSON.parse(fs.readFileSync(path.join(data, 'tasks.json'), 'utf8'));
 async function until(fn, what, ms = 8000) {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 150))) { try { if (await fn()) return; } catch {} }
@@ -131,6 +140,17 @@ try {
     await pin.screenshot({ path: path.join(shots, 'pin.png') });
     await main(() => global.flowTest.hideCard());
     await grab('screen-pin-tucked.png');
+  });
+
+  await step('the pin and its card take clicks again after Windows hid their input windows', async () => {
+    assert.equal(await inputWindow('pin', true), 'hidden');
+    await main(() => global.flowTest.setHover(true));   // the mouse reaches the bubble
+    assert.equal(await inputWindow('pin'), 'showing');
+    assert.equal(await inputWindow('card', true), 'hidden');
+    await main(() => global.flowTest.showCard('peek'));
+    await until(() => main(() => global.flowTest.windows().card.isVisible()), 'card on screen');
+    assert.equal(await inputWindow('card'), 'showing');
+    await main(() => { global.flowTest.setHover(false); global.flowTest.hideCard(); });
   });
 
   const localNow = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };

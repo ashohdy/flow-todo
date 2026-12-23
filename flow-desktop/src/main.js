@@ -301,6 +301,10 @@ function createPin() {
   // These live as long as Flow: Alt+F4 only hides them, so the alarms keep ticking (see windowsAlive).
   for (const w of [pin, card, qa]) w.on('close', e => { if (quitting) return; e.preventDefault(); if (w === qa) closeQuickAdd(); else w.hide(); });
 }
+// Chromium takes a page's mouse input through a child window, and can leave it hidden after the PC
+// sleeps. The pin and card can't take focus, so Windows then drops every press on them while hover and
+// right-click still work. A change of size makes Chromium show the child window again.
+function placeForInput(w, b) { w.setBounds({ ...b, width: b.width + 1 }); w.setBounds(b); }
 const workArea = () => screen.getDisplayNearestPoint(pin ? centerOf(pin.getBounds()) : screen.getCursorScreenPoint()).workArea;
 const centerOf = b => ({ x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) });
 function placePin() {
@@ -369,7 +373,7 @@ function placeCard(w, h) {
   const pb = pin.getBounds(), wa = workArea(), mid = pb.y + PIN_H / 2;
   const y = Math.max(wa.y + 4, Math.min(wa.y + wa.height - h - 4, Math.round(mid - h / 2)));
   const x = cfg.side === 'left' ? pb.x + 42 + 27 - 4 : pb.x + 42 - 27 + 4 - w;
-  card.setBounds({ x: Math.round(x), y, width: w, height: h });
+  placeForInput(card, { x: Math.round(x), y, width: w, height: h });
 }
 function showToast(msg) {
   if (cardMode === 'reminder' || cardMode === 'wrap' || !pinVisible()) return;
@@ -498,6 +502,7 @@ function setHover(h) {
   pin.setIgnoreMouseEvents(!h, { forward: true });
   clearTimeout(peekTimer); clearTimeout(leaveTimer);
   if (h) {
+    placeForInput(pin, pin.getBounds());
     setTucked(false);
     peekTimer = setTimeout(() => { if (hover && !drag && !cardMode && !qa.isVisible()) showCard('peek'); }, 400);
   } else leaveTimer = setTimeout(leave, 320);
@@ -608,7 +613,7 @@ app.whenReady().then(() => {
   screen.on('display-removed', () => pin.isVisible() && placePin());
   timers.push(setInterval(tick, 1000), setInterval(watchCursor, 50));
   log(`started ${app.getVersion()}, data in ${store.dir}`);
-  global.flowTest = { store, team, cfg, finishedLog, notes, showCard, openQuickAdd, hideCard, reminders, tick, get cardMode() { return cardMode; }, windows: () => ({ board, pin, card, qa }) };
+  global.flowTest = { store, team, cfg, finishedLog, notes, showCard, openQuickAdd, hideCard, setHover, reminders, tick, get cardMode() { return cardMode; }, windows: () => ({ board, pin, card, qa }) };
 });
 app.on('second-instance', () => showBoard());
 
