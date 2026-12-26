@@ -80,6 +80,8 @@ const FlowParse = (() => {
         let h = +m[1]; const mi = +(m[2] || 0); const tag = m[3] || '';
         if (h > 23 || mi > 59) return null;
         if (/^(ص|صباح|الصبح)/.test(tag)) { if (h === 12) h = 0; }
+        // 12 to 4 at night is after midnight, so it belongs to the night of the day before.
+        else if (tag === 'بالليل' && (h === 12 || h <= 4)) return { time: `${pad(h % 12)}:${pad(mi)}`, night: true };
         else if (/^(م|مساء|بالليل)/.test(tag)) { if (h < 12) h += 12; }
         else if (!(m[2] && m[1][0] === '0')) h = bareHour(h);   // "05:30" is a 24-hour time
         return { time: `${pad(h)}:${pad(mi)}` };
@@ -108,7 +110,7 @@ const FlowParse = (() => {
     const taken = [];
     const tokens = [];
     const out = { title: '', due: '', time: '', project: '', prio: 0, repeat: '' };
-    let dueDate = null, dueIfNone = null;
+    let dueDate = null, dueIfNone = null, night = false;
     const seen = new Set();
     const free = (a, b) => taken.every(([x, y]) => b <= x || a >= y);
 
@@ -127,12 +129,14 @@ const FlowParse = (() => {
         if (v.dueIfNone) dueIfNone = v.dueIfNone;
         if (v.due) dueDate = v.due;
         if (v.time) out.time = v.time;
+        if (v.night) night = true;
         if (v.project) out.project = v.project;
         if (v.prio) out.prio = v.prio;
         break;
       }
     }
 
+    if (dueDate && night && !out.repeat) dueDate = addDays(dueDate, 1);   // tonight at 12 is tomorrow 00:00
     if (!dueDate && dueIfNone) dueDate = dueIfNone;
     if (!dueDate && out.repeat) dueDate = ctx.today;
     if (!dueDate && out.time) {

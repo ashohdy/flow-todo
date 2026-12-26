@@ -81,6 +81,10 @@ check('arabic time with minutes, morning', 'جري بكرة الساعة ٧:١٥
 check('arabic time with minutes, bare hour is evening', 'اتصل بسارة بكرة الساعة ٥:٣٠', { title: 'اتصل بسارة', time: '17:30' });
 check('arabic time with a leading zero is 24-hour', 'سفر بكرة الساعة ٠٥:٣٠', { title: 'سفر', time: '05:30' });
 check('arabic word with an English am', 'سفر بكرة الساعة 5 am', { time: '05:00' });
+check('arabic 12 at night is midnight', 'نوم الساعة ١٢ بالليل', { title: 'نوم', due: '2026-12-04', time: '00:00' });
+check('arabic tonight at 12 is not already past', 'نوم النهارده الساعة ١٢ بالليل', { title: 'نوم', due: '2026-12-04', time: '00:00' });
+check('arabic 1:30 at night', 'مطار بكرة الساعة ١:٣٠ بالليل', { title: 'مطار', due: '2026-12-05', time: '01:30' });
+check('arabic 9 at night', 'فيلم النهارده الساعة ٩ بالليل', { due: '2026-12-03', time: '21:00' });
 check('arabic 24h time', 'قطر بكرة الساعة ١٨:٤٥', { title: 'قطر', time: '18:45' });
 
 // "keep as text": a skipped kind stays in the title

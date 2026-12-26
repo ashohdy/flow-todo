@@ -10,6 +10,8 @@ function fakeBackend(file, { noPhotos = false } = {}) {
   const write = s => fs.writeFileSync(file, JSON.stringify(s, null, 1));
   const id = () => crypto.randomUUID();
   const code = () => crypto.randomBytes(6).toString('hex').toUpperCase();
+  // Postgres times have microseconds, so two finishes never share one. Here they'd share a millisecond.
+  const doneNow = s => new Date(Math.max(Date.now(), ...s.tasks.map(x => (Date.parse(x.done_at) || 0) + 1))).toISOString();
   let uid = null;
   const me = () => { if (!uid) throw new Error('Sign in first'); return uid; };
   const leaderOf = (s, t) => s.teams.some(x => x.id === t && x.leader === uid);
@@ -97,7 +99,7 @@ function fakeBackend(file, { noPhotos = false } = {}) {
       change(s => {
         const x = s.tasks.find(y => y.id === tid && y.assignee === me() && live(y));
         if (!x) throw new Error('That card isn\'t assigned to you');
-        x.status = status; x.done_at = status === 'done' ? new Date().toISOString() : null;
+        x.status = status; x.done_at = status === 'done' ? doneNow(s) : null;
       });
     },
     async leave(t, u) {

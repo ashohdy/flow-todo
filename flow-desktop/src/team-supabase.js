@@ -25,16 +25,20 @@ const isOffline = error => !!error && (error.name === 'AuthRetryableFetchError' 
 function supabaseBackend({ url, key }, storage) {
   // supabase-js renews the sign-in by this PC's clock. When that runs slow, the server calls the sign-in
   // expired first: renew it then, once for all waiting requests, and send the request again.
-  let renewing = null;
+  let renewing = null, renewed = null;   // renewed: the last sign-in the server refused, and what replaced it
   async function fetchRenewing(input, init) {
     const res = await fetch(input, init);
     if (res.status !== 401 || !String(input).startsWith(`${url}/rest/`)) return res;
-    renewing = renewing || sb.auth.refreshSession().finally(() => { renewing = null; });
-    const { data, error } = await renewing;
-    if (isOffline(error)) throw new TypeError('fetch failed');
-    if (!data.session) return res;
-    const headers = new Headers(init.headers);
-    headers.set('Authorization', `Bearer ${data.session.access_token}`);
+    const headers = new Headers(init.headers), used = headers.get('Authorization');
+    // A request refused after the others already renewed the same sign-in only needs sending again.
+    if (!renewed || renewed.from !== used) {
+      renewing = renewing || sb.auth.refreshSession().finally(() => { renewing = null; });
+      const { data, error } = await renewing;
+      if (isOffline(error)) throw new TypeError('fetch failed');
+      if (!data.session) return res;
+      renewed = { from: used, to: `Bearer ${data.session.access_token}` };
+    }
+    headers.set('Authorization', renewed.to);
     return fetch(input, { ...init, headers });
   }
   const sb = createClient(url, key, {

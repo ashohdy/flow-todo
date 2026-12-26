@@ -55,7 +55,7 @@ class Store {
     if (!obj || !Array.isArray(obj.tasks)) throw new Error('tasks.json has no task list');
     this.raw = raw; this.view = obj;
     this.fileMtime = fs.statSync(this.tasksFile).mtimeMs;
-    this.rev = Math.max(Math.floor(this.fileMtime), this.rev + 1);
+    this.rev = Math.max(Math.round(this.fileMtime), this.rev + 1);
     this.by = by;
     if ((+obj.opSeq || 0) >= this.nextSeq) this.nextSeq = (+obj.opSeq || 0) + 1;
   }
