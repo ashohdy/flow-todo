@@ -218,3 +218,7 @@ npm run e2e      # drive the real app
 npm run e2e:team # two copies of Flow as leader and member
 npm run dist     # build the installer into flow-desktop/dist/
 ```
+
+## License
+
+Flow is open source under the [MIT License](LICENSE).
