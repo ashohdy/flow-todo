@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.1 (not released yet)
+## 1.3.1
 
 - `كل يوم أحد` repeats every Sunday instead of every day. All seven days work.
 - Arabic times with minutes are read correctly: `الساعة ٥:٣٠ مساء` is 17:30.
