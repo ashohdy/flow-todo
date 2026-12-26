@@ -1,0 +1,55 @@
+# Builds the Windows installer. Push a tag like v1.3.1 to get a draft release with the installer attached;
+# nobody gets it until you publish the draft. Run it by hand (Actions → Release → Run workflow) to only
+# build the installer and download it from the run's page.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: flow-desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: flow-desktop/package-lock.json
+      - name: The tag matches the version in package.json
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but package.json says $version."
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: flow-installer
+          if-no-files-found: error
+          path: |
+            flow-desktop/dist/Flow-Setup-*.exe
+            flow-desktop/dist/Flow-Setup-*.exe.blockmap
+            flow-desktop/dist/latest.yml
+      - name: Attach the installer to a draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Flow ${GITHUB_REF_NAME#v}" --generate-notes \
+            dist/Flow-Setup-*.exe dist/Flow-Setup-*.exe.blockmap dist/latest.yml

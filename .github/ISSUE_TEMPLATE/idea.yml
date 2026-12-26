@@ -1,0 +1,14 @@
+name: Idea · اقتراح
+description: Suggest a feature or an improvement. Write in Arabic or English.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do? · عايز تعمل إيه؟
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Flow help? · إزاي Flow يساعدك؟

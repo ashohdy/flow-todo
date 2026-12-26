@@ -1,0 +1,29 @@
+name: Bug report · بلّغ عن مشكلة
+description: Something in Flow doesn't work. Write in Arabic or English.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? · حصل إيه، وكنت متوقع إيه؟
+      description: For quick add, paste the exact text you typed. Leave out private task names, team codes and passwords.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen again? · إزاي نكرر المشكلة؟
+  - type: input
+    id: version
+    attributes:
+      label: Flow version · نسخة Flow
+      description: "Settings → Updates"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options: [Windows 11, Windows 10, Other]
+    validations:
+      required: true
