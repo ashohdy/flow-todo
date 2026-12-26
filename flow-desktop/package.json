@@ -5,6 +5,9 @@
   "description": "Flow: a kanban to-do board with a floating pin",
   "author": "Flow",
   "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/ashohdy/flow-todo.git", "directory": "flow-desktop" },
+  "homepage": "https://github.com/ashohdy/flow-todo#readme",
+  "bugs": "https://github.com/ashohdy/flow-todo/issues",
   "private": true,
   "main": "src/main.js",
   "scripts": {

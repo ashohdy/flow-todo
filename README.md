@@ -1,6 +1,15 @@
 # Flow: a to-do board for Windows
 
-**[العربية](#بالعربي) · [English](#english)**
+[![Tests](https://github.com/ashohdy/flow-todo/actions/workflows/tests.yml/badge.svg)](https://github.com/ashohdy/flow-todo/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A free, open-source to-do board with a floating pin. Type tasks the way you say them, in **Arabic or English**, and Flow fills in the date, time, project and priority.
+
+> `اتصل بسارة بكرة الساعة ٥ #شغل !1` · `Call Sara tomorrow 5pm #work !1`
+
+Your own cards stay on your PC, with no account. Small teams can share cards through a free server they control.
+
+**[العربية](#بالعربي) · [English](#english) · [Demo video](docs/demo/flow-demo.mp4) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)**
 
 ![Flow board](docs/screenshots/board.png)
 
@@ -15,7 +24,7 @@ Flow برنامج مهام لـ Windows. مهامك بتكون على شكل ك�
 ### التحميل
 
 1. ادخل صفحة **[Releases](https://github.com/ashohdy/flow-todo/releases/latest)**.
-2. تحت **Assets** دوس على **`Flow-Setup-1.3.1.exe`** عشان يتحمّل (حوالي 117 ميجا).
+2. تحت **Assets** دوس على **`Flow-Setup-….exe`** عشان يتحمّل (حوالي 117 ميجا).
 
 **المطلوب:** Windows 10 أو 11 (64-bit). مش محتاج تثبّت أي حاجة تانية.
 
@@ -38,7 +47,7 @@ Flow برنامج مهام لـ Windows. مهامك بتكون على شكل ك�
 | `الساعة ٥`، `5pm`، `18:30` | وقت، وبيفكّرك وقتها |
 | `#شغل` أو `#work` | مشروع |
 | `!1` `!2` `!3` | أولوية: عالية / متوسطة / منخفضة |
-| `every day`، `every monday`، `weekdays` | مهمة بتتكرر |
+| `كل يوم`، `كل يوم أحد`، `every day`، `every monday`، `weekdays` | مهمة بتتكرر |
 
 مثال: `اتصل بسارة بكرة الساعة ٥ #شغل !1`
 
@@ -113,7 +122,7 @@ Flow is a to-do app for Windows. Your tasks are cards on a kanban board, and a s
 ### Download
 
 1. Go to **[Releases](https://github.com/ashohdy/flow-todo/releases/latest)**.
-2. Under **Assets**, click **`Flow-Setup-1.3.1.exe`** (about 117 MB).
+2. Under **Assets**, click **`Flow-Setup-….exe`** (about 117 MB).
 
 **Requirements:** Windows 10 or 11 (64-bit). Nothing else to install.
 
@@ -136,7 +145,7 @@ Flow is a to-do app for Windows. Your tasks are cards on a kanban board, and a s
 | `5pm`, `18:30`, `الساعة ٥` | Time, with a reminder |
 | `#work` | Project |
 | `!1` `!2` `!3` | High / medium / low priority |
-| `every day`, `every monday`, `weekdays`, `every month` | Repeats |
+| `every day`, `every monday`, `weekdays`, `every month`, `كل يوم أحد` | Repeats |
 
 Example: `Call Sara tomorrow 5pm #work !1`
 
@@ -218,6 +227,10 @@ npm run e2e      # drive the real app
 npm run e2e:team # two copies of Flow as leader and member
 npm run dist     # build the installer into flow-desktop/dist/
 ```
+
+## Contributing
+
+Bug reports, Arabic phrases Flow gets wrong, and code are all welcome, in Arabic or English. Start with [CONTRIBUTING.md](CONTRIBUTING.md). To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## License
 

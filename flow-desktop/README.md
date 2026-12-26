@@ -4,7 +4,7 @@ Flow (the kanban board with the floating pin) as an installable Windows program.
 
 ## Install on a PC
 
-Run `dist/Flow-Setup-1.3.1.exe`. The installer isn't code-signed, so the first time Windows SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
+Run `dist/Flow-Setup-<version>.exe`. The installer isn't code-signed, so the first time Windows SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**.
 
 Your cards are kept in `%APPDATA%\Flow\`. You can change the folder in Flow under Settings → Your cards → Change folder.
 
@@ -34,4 +34,8 @@ npm run dist       # build dist/Flow-Setup-<version>.exe
 | `../supabase/schema.sql` | The server's tables and row-level security, tested in `test/schema.test.mjs` |
 | `tools/make-icon.js` | Draws `build/icon.ico` and `app/icon.ico` (`npm run icon`) |
 
-To release a new version, raise `version` in `package.json` and run `npm run dist`.
+To release a new version:
+
+1. Raise `version` in `package.json` and `package-lock.json`, and add the changes to `../CHANGELOG.md`.
+2. Push a tag with the same number, like `v1.3.1`. The **Release** workflow tests Flow, builds the installer on Windows and attaches it to a draft release.
+3. Download the draft's installer, try it, then publish the draft. Installed copies of Flow update themselves from it.
