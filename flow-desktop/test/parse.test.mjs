@@ -67,6 +67,22 @@ check('arabic morning', 'جري الساعة 7 صباحا بكرة', { title: '�
 check('arabic weekly', 'اجتماع كل اسبوع', { title: 'اجتماع', repeat: 'weekly', due: '2026-12-03' });
 check('mixed arabic + english', 'مكالمة مع Ali tomorrow 3pm !1', { title: 'مكالمة مع Ali', due: '2026-12-04', time: '15:00', prio: 1 });
 
+check('arabic every Sunday', 'اجتماع كل يوم أحد', { title: 'اجتماع', repeat: 'weekly:0', due: '2026-12-06' });
+check('arabic every Friday, with "ال"', 'زيارة كل يوم الجمعة', { title: 'زيارة', repeat: 'weekly:5', due: '2026-12-04' });
+check('arabic every Tuesday, short form with a time', 'تمرين كل يوم تلات الساعة ٦', { title: 'تمرين', repeat: 'weekly:2', due: '2026-12-08', time: '18:00' });
+check('arabic every Sunday with someone', 'اجتماع كل يوم أحد مع الفريق', { title: 'اجتماع مع الفريق', repeat: 'weekly:0' });
+for (const [i, d] of ['حد', 'اتنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعه', 'سبت'].entries()) check('arabic every ' + d, 'مهمة كل يوم ' + d, { title: 'مهمة', repeat: 'weekly:' + i });
+check('arabic every day is still daily', 'رياضة كل يوم', { title: 'رياضة', repeat: 'daily' });
+check('three times a day is not Tuesday', 'الدوا كل يوم تلات مرات', { title: 'الدوا تلات مرات', repeat: 'daily' });
+check('one of the staff is not Sunday', 'اتصل كل يوم أحد الموظفين', { repeat: 'daily' });
+check('arabic time with minutes, evening', 'اتصل بسارة بكرة الساعة ٥:٣٠ مساء', { title: 'اتصل بسارة', due: '2026-12-04', time: '17:30' });
+check('arabic time with minutes, evening with tanween', 'اتصل بسارة بكرة الساعة ٥:٣٠ مساءً', { title: 'اتصل بسارة', time: '17:30' });
+check('arabic time with minutes, morning', 'جري بكرة الساعة ٧:١٥ صباحاً', { title: 'جري', time: '07:15' });
+check('arabic time with minutes, bare hour is evening', 'اتصل بسارة بكرة الساعة ٥:٣٠', { title: 'اتصل بسارة', time: '17:30' });
+check('arabic time with a leading zero is 24-hour', 'سفر بكرة الساعة ٠٥:٣٠', { title: 'سفر', time: '05:30' });
+check('arabic word with an English am', 'سفر بكرة الساعة 5 am', { time: '05:00' });
+check('arabic 24h time', 'قطر بكرة الساعة ١٨:٤٥', { title: 'قطر', time: '18:45' });
+
 // "keep as text": a skipped kind stays in the title
 check('skip date keeps the words', 'Read Tomorrow and Tomorrow tomorrow', { title: 'Read Tomorrow and Tomorrow tomorrow', due: '' }, { skip: new Set(['date']) });
 check('skip project keeps #tag', 'Fix #42 bug', { title: 'Fix #42 bug', project: '' }, { skip: new Set(['project']) });

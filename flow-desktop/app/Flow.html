@@ -600,6 +600,17 @@ const FlowParse = (() => {
   const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   const DOW_RE = '(sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?)';
   const MON_RE = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+  // Arabic weekdays, for "كل يوم أحد". The short ones are also numbers or words ("كل يوم تلات مرات" is three times
+  // a day, "كل يوم أحد الموظفين" is one of the staff), so they only count where a weekday makes sense.
+  const AR_PART = '(?:الساع[ةه]|الصبح|الظهر|العصر|المغرب|العشا|بالليل)';
+  const AR_ALONE = `(?=\\s*(?:$|[^\\p{L}\\s]|(?:${AR_PART}|مع|في|من)(?!\\p{L})))`;
+  const AR_DOW = [
+    `ال[أا]?حد|[أا]حد(?!\\s+(?!${AR_PART})ال)|حد${AR_ALONE}`,
+    `ال[إا][ثت]نين|[إا]?[ثت]نين${AR_ALONE}`,
+    `(?:ال)?ثلاثاء|ال[ثت]لا?ت|[ثت]لا?ت${AR_ALONE}`,
+    `(?:ال)?[أا]ربعاء|ال[أا]ربع|[أا]ربع${AR_ALONE}`,
+    '(?:ال)?خميس', '(?:ال)?جمع[ةه]', '(?:ال)?سبت',
+  ];
   const B = '(?<![\\p{L}\\p{N}#!@])';       // start boundary
   const E = '(?![\\p{L}\\p{N}])';           // end boundary
   const re = s => new RegExp(B + s + E, 'giu');
@@ -635,6 +646,7 @@ const FlowParse = (() => {
     { kind: 'repeat', rx: re('(?:every\\s+week|weekly)'), fn: () => ({ repeat: 'weekly' }) },
     { kind: 'repeat', rx: re('(?:every\\s+month|monthly)'), fn: () => ({ repeat: 'monthly' }) },
     { kind: 'repeat', rx: re('(?:every\\s+year|yearly)'), fn: () => ({ repeat: 'yearly' }) },
+    ...AR_DOW.map((day, i) => ({ kind: 'repeat', rx: re(`كل\\s+يوم\\s+(?:${day})`), fn: (m, c) => ({ repeat: 'weekly:' + i, dueIfNone: nextDow(c.today, i, true) }) })),
     { kind: 'repeat', rx: re('كل\\s+يوم'), fn: () => ({ repeat: 'daily' }) },
     { kind: 'repeat', rx: re('كل\\s+[اأ]سبوع'), fn: () => ({ repeat: 'weekly' }) },
     { kind: 'repeat', rx: re('كل\\s+شهر'), fn: () => ({ repeat: 'monthly' }) },
@@ -656,6 +668,15 @@ const FlowParse = (() => {
       } },
     { kind: 'date', rx: re('(?:on\\s+)?(next\\s+)?' + DOW_RE), fn: (m, c) => ({ due: nextDow(c.today, dowOf(m[2]), !m[1]) }) },
     // ---- time ----
+    // First, so the plain 18:30 rule below doesn't take the digits and leave the Arabic words behind.
+    { kind: 'time', rx: re('الساع[ةه]\\s*(\\d{1,2})(?::(\\d{2}))?(?:\\s*(صباح[اً]*|الصبح|ص|مساء[ًا]*|بالليل|م))?(?!\\s*[ap]\\.?m)'), fn: m => {
+        let h = +m[1]; const mi = +(m[2] || 0); const tag = m[3] || '';
+        if (h > 23 || mi > 59) return null;
+        if (/^(ص|صباح|الصبح)/.test(tag)) { if (h === 12) h = 0; }
+        else if (/^(م|مساء|بالليل)/.test(tag)) { if (h < 12) h += 12; }
+        else if (!(m[2] && m[1][0] === '0')) h = bareHour(h);   // "05:30" is a 24-hour time
+        return { time: `${pad(h)}:${pad(mi)}` };
+      } },
     { kind: 'time', rx: re('(?:at\\s+|@\\s*)?(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm|a\\.m\\.|p\\.m\\.)'), fn: m => {
         let h = +m[1]; const mi = +(m[2] || 0); const pm = m[3][0].toLowerCase() === 'p';
         if (h < 1 || h > 12 || mi > 59) return null;
@@ -665,14 +686,6 @@ const FlowParse = (() => {
     { kind: 'time', rx: re('(?:at\\s+|@\\s*)?([01]?\\d|2[0-3]):([0-5]\\d)'), fn: m => ({ time: `${pad(+m[1])}:${m[2]}` }) },
     { kind: 'time', rx: re('(?:at|@)\\s*(\\d{1,2})'), fn: m => { const h = +m[1]; return h <= 23 ? { time: `${pad(bareHour(h))}:00` } : null; } },
     { kind: 'time', rx: re('noon'), fn: () => ({ time: '12:00' }) },
-    { kind: 'time', rx: re('الساع[ةه]\\s*(\\d{1,2})(?::(\\d{2}))?(?:\\s*(صباح[اً]?|الصبح|ص|مساء[ًا]?|بالليل|م))?'), fn: m => {
-        let h = +m[1]; const mi = +(m[2] || 0); const tag = m[3] || '';
-        if (h > 23 || mi > 59) return null;
-        if (/^(ص|صباح|الصبح)/.test(tag)) { if (h === 12) h = 0; }
-        else if (/^(م|مساء|بالليل)/.test(tag)) { if (h < 12) h += 12; }
-        else h = bareHour(h);
-        return { time: `${pad(h)}:${pad(mi)}` };
-      } },
     // ---- project and priority ----
     { kind: 'project', rx: new RegExp('(?<![\\p{L}\\p{N}])#([\\p{L}\\p{N}_-]+)', 'giu'), fn: m => ({ project: m[1] }) },
     { kind: 'prio', rx: new RegExp('(?<![\\p{L}\\p{N}])!(1|2|3|high|hi|med|medium|low)' + E, 'giu'), fn: m => {
