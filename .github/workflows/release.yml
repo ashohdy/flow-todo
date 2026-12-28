@@ -1,5 +1,6 @@
 # Builds the Windows installer. Push a tag like v1.3.1 to get a draft release with the installer attached;
-# nobody gets it until you publish the draft. Run it by hand (Actions → Release → Run workflow) to only
+# nobody gets it until you publish the draft. Or create the release on GitHub's website, marked as a
+# pre-release, and the installer is attached to it: untick pre-release once you've tried it. Run this by hand (Actions → Release → Run workflow) to only
 # build the installer and download it from the run's page.
 name: Release
 
@@ -46,10 +47,14 @@ jobs:
             flow-desktop/dist/Flow-Setup-*.exe
             flow-desktop/dist/Flow-Setup-*.exe.blockmap
             flow-desktop/dist/latest.yml
-      - name: Attach the installer to a draft release
+      - name: Attach the installer to the release, or to a new draft
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Flow ${GITHUB_REF_NAME#v}" --generate-notes \
-            dist/Flow-Setup-*.exe dist/Flow-Setup-*.exe.blockmap dist/latest.yml
+          files=(dist/Flow-Setup-*.exe dist/Flow-Setup-*.exe.blockmap dist/latest.yml)
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --draft --verify-tag --title "Flow ${GITHUB_REF_NAME#v}" --generate-notes
+          fi
